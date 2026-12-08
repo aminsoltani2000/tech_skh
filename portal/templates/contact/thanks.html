@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block body_class %}fit{% endblock %}
+{% block main %}
+<div class="wrap"><div class="done">
+  <div class="quick__ico"><svg class="ico"><use href="#i-check"/></svg></div>
+  <h1>پیام شما ثبت شد</h1>
+  <p>سپاس از شما. پیام در اولین فرصت بررسی می‌شود.</p>
+  <a class="btn" href="{% url 'core:home' %}">بازگشت به صفحهٔ اصلی</a>
+</div></div>
+{% endblock %}
+{% block footer %}<footer class="footer-compact"><div class="wrap">{{ SITE.identity.short_name }} · کلیهٔ حقوق محفوظ است</div></footer>{% endblock %}

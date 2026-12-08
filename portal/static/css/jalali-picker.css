@@ -1,0 +1,37 @@
+/* انتخابگر تاریخ شمسی غلتکی */
+html.jp-lock{overflow:hidden}
+.jp-field{position:relative;display:inline-flex;align-items:center;min-width:240px;max-width:100%}
+.jp-field__btn{flex:1;text-align:start;font:inherit;padding:.5rem .8rem;border:1px solid var(--line,#dde3ea);border-radius:var(--r-sm,2px);background:var(--surface,#fff);color:var(--ink,#1c2733);cursor:pointer;min-height:42px}
+.jp-field__btn:hover{border-color:var(--primary,#0e6e8c)}
+.jp-field__btn:focus-visible{outline:2px solid var(--primary,#0e6e8c);outline-offset:2px}
+.jp-field__btn.is-empty{color:var(--ink-3,#7b8794)}
+.jp-field__x{position:absolute;inset-inline-end:.4rem;top:50%;transform:translateY(-50%);border:0;background:none;font-size:1.3rem;line-height:1;color:var(--ink-3,#7b8794);cursor:pointer;padding:.1rem .4rem}
+.jp-field__x:hover{color:var(--danger,#c93b3b)}
+.jp-field__x[hidden]{display:none}
+.jp-field__btn{padding-inline-end:2rem}
+
+.jp-backdrop{position:fixed;inset:0;z-index:1000;background:rgba(16,30,45,.5);display:flex;align-items:flex-end;justify-content:center}
+@media (min-width:560px){.jp-backdrop{align-items:center}}
+.jp-dialog{width:min(440px,100%);background:var(--surface,#fff);border-radius:var(--r,0);box-shadow:var(--shadow-hover,0 0 24px rgba(20,40,60,.15));padding:1rem 1rem 1.1rem}
+.jp-head{text-align:center;margin-bottom:.6rem}
+.jp-title{display:block;font-size:.95rem;color:var(--ink-2,#4a5866)}
+.jp-preview{margin-top:.2rem;font-size:1.1rem;font-weight:700;color:var(--primary-dark,#0a4f66);min-height:1.7rem}
+
+.jp-wheels{display:flex;gap:.25rem;align-items:flex-start;justify-content:center;direction:rtl}
+.jp-time{display:flex;align-items:center;direction:ltr;gap:.1rem;margin-inline-start:.6rem;padding-inline-start:.6rem;border-inline-start:1px solid var(--line,#e3e8ee)}
+.jp-colon{font-weight:700;color:var(--ink-3,#7b8794);padding-top:1.4rem}
+.jw{flex:1;min-width:58px;outline:none;user-select:none;-webkit-user-select:none}
+.jp-time .jw{flex:none;width:58px}
+.jw__title{text-align:center;font-size:.75rem;color:var(--ink-3,#7b8794);margin-bottom:.2rem}
+.jw__view{position:relative;height:200px;overflow:hidden;perspective:520px;touch-action:none;cursor:grab;
+  -webkit-mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent);mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent)}
+.jw__view:active{cursor:grabbing}
+.jw:focus-visible .jw__band{outline:2px solid var(--primary,#0e6e8c)}
+.jw__band{position:absolute;inset-inline:2px;top:80px;height:40px;border-radius:var(--r-sm,2px);background:rgba(14,110,140,.10);border-block:1px solid rgba(14,110,140,.35);pointer-events:none}
+.jw__list{position:absolute;inset:0;transform-style:preserve-3d}
+.jw__item{position:absolute;inset-inline:0;top:0;height:40px;line-height:40px;text-align:center;font-size:1.05rem;color:var(--ink-2,#4a5866);will-change:transform,opacity;backface-visibility:hidden}
+.jw__item.is-sel{color:var(--ink,#1c2733);font-weight:700}
+
+.jp-actions{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center;margin-top:.9rem}
+.jp-clear{margin-inline-start:auto;color:var(--danger,#c93b3b)}
+@media (prefers-reduced-motion:reduce){.jw__item{will-change:auto}}

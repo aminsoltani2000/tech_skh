@@ -1,0 +1,25 @@
+{% extends "dashboard/base.html" %}
+{% load core_tags dash_tags %}
+{% block title %}کاربران{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>کاربران</h1><p class="muted">نقش هر کاربر دسترسی او را تعیین می‌کند. برای حذف، حساب را غیرفعال کنید تا سابقهٔ محتوا حفظ شود.</p></div>
+  <div class="page-head__actions"><a class="btn btn--primary" href="{% url 'dashboard:users_create' %}"><svg class="ico"><use href="#d-plus"/></svg>کاربر جدید</a></div>
+</div>
+<form class="toolbar" method="get">
+  <label class="search-box"><svg class="ico"><use href="#d-search"/></svg><input name="q" value="{{ q }}" maxlength="100" placeholder="نام کاربری، نام یا ایمیل…" aria-label="جستجو"></label>
+  <select name="role" onchange="this.form.submit()" aria-label="نقش"><option value="">همهٔ نقش‌ها</option>{% for v, l in roles %}<option value="{{ v }}"{% if v == current_role %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <button class="btn btn--ghost" type="submit">اعمال</button>
+</form>
+<div class="table-wrap"><table class="tbl"><thead><tr><th>کاربر</th><th>نقش</th><th>وضعیت</th><th class="hide-m">آخرین ورود</th><th class="hide-m">عضویت</th><th class="col-actions">عملیات</th></tr></thead><tbody>
+{% for u in users %}<tr>
+  <td class="cell-title"><span class="avatar avatar--sm" aria-hidden="true">{{ u.username|slice:':1'|upper }}</span><div><a class="title-link" href="{% url 'dashboard:users_edit' u.pk %}">{{ u.get_full_name|default:u.username }}</a><small class="muted ltr">{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}</small></div></td>
+  <td><span class="badge badge--role-{{ u.role }}">{{ u.get_role_display }}</span></td>
+  <td>{% if u.is_active %}<span class="badge badge--published">فعال</span>{% else %}<span class="badge badge--archived">غیرفعال</span>{% endif %}</td>
+  <td class="hide-m muted">{% if u.last_login %}{{ u.last_login|jdatetime }}{% else %}—{% endif %}</td>
+  <td class="hide-m muted">{{ u.date_joined|jdate }}</td>
+  <td class="col-actions"><div class="acts"><a class="icon-btn" href="{% url 'dashboard:users_edit' u.pk %}" title="ویرایش"><svg class="ico"><use href="#d-edit"/></svg></a></div></td>
+</tr>{% empty %}<tr><td colspan="6" class="empty">کاربری پیدا نشد.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "core/public/_pagination.html" %}
+{% endblock %}

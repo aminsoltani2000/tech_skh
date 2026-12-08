@@ -1,0 +1,49 @@
+from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.views.generic import DetailView
+
+from apps.core.cache import public_cache
+from apps.core.views.public import PublicListView, SeoMixin
+from apps.curriculum.models import Course
+
+from .forms import QuestionFilterForm
+from .selectors import public_question_list, question_detail_queryset
+
+
+@method_decorator(public_cache(300), name="dispatch")
+class QuestionListView(PublicListView):
+    page_title = "بانک سؤالات"
+    pagination_key = "question_bank"
+    filter_form_class = QuestionFilterForm
+    search_fields = ("text", "source")
+    sort_options = {"newest": ("-created_at", "-id"), "oldest": ("created_at", "id")}
+    sort_labels = {"newest": "جدیدترین", "oldest": "قدیمی‌ترین"}
+    template_name = "question_bank/list.html"
+
+    def get_base_queryset(self):
+        return public_question_list(self.request.user)
+
+
+class SubjectQuestionListView(QuestionListView):
+    def get_base_queryset(self):
+        self.course = get_object_or_404(Course.objects.select_related("stage"), stage__slug=self.kwargs["stage_slug"], slug=self.kwargs["slug"], is_active=True)
+        self.page_title = f"بانک سؤال {self.course.name} — {self.course.stage.name}"
+        return super().get_base_queryset().filter(course=self.course)
+
+
+class QuestionDetailView(SeoMixin, DetailView):
+    """/question-bank/questions/<pk>/ — سؤال عنوان ندارد، پس شناسه عددی؛ دسترسی همچنان با visible_to کنترل می‌شود."""
+
+    template_name = "question_bank/detail.html"
+    context_object_name = "question"
+
+    def get_queryset(self):
+        return question_detail_queryset(self.request.user)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        q = self.object
+        # پاسخ و گزینهٔ صحیح فقط برای کاربران واردشده (مزیت عضویت)
+        ctx["show_answers"] = self.request.user.is_authenticated
+        ctx["seo"] = self.get_seo(title=f"سؤال {q.code}", canonical=self.request.build_absolute_uri(q.get_absolute_url()))
+        return ctx

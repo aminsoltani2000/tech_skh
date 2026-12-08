@@ -1,0 +1,14 @@
+{% extends "dashboard/base.html" %}
+{% load dash_tags %}
+{% block title %}تنظیمات سایت{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>تنظیمات سایت</h1><p class="muted">بنر و اسلایدر صفحهٔ اول، افراد (مدرس و نویسنده)، دسته‌بندی‌ها، برچسب‌ها، سال تحصیلی، سامانه‌های مرتبط و منوها را از همین‌جا مدیریت کنید.</p></div></div>
+<div class="mods">{% for x in entities %}
+  <div class="mod">
+    <div class="mod__head"><span class="mod__ico"><svg class="ico"><use href="#d-{{ x.e.icon }}"/></svg></span><a href="{% url 'dashboard:data_list' x.e.key %}">{{ x.e.title }}</a></div>
+    <div class="mod__num"><b>{{ x.count|fa_num }}</b><small>مورد</small></div>
+    {% if x.e.help %}<small class="muted">{{ x.e.help }}</small>{% endif %}
+    <div class="mod__foot"><a href="{% url 'dashboard:data_list' x.e.key %}">فهرست</a><a href="{% url 'dashboard:data_create' x.e.key %}" class="mod__add" title="افزودن"><svg class="ico"><use href="#d-plus"/></svg></a></div>
+  </div>
+{% endfor %}</div>
+{% endblock %}

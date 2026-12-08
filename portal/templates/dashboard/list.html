@@ -1,0 +1,75 @@
+{% extends "dashboard/base.html" %}
+{% load core_tags dash_tags %}
+{% block title %}{{ module.title }}{% endblock %}
+{% block content %}
+{% with base_url='dashboard:'|add:module.url_name %}
+<div class="page-head">
+  <div><h1>{{ module.title }}</h1><p class="muted">{{ total_count|fa_num }} مورد{% if q or current_status %} · نتیجهٔ فیلتر: {{ page_obj.paginator.count|fa_num }}{% endif %}</p></div>
+  <div class="page-head__actions">{% if can_create %}<a class="btn btn--primary" href="{% url 'dashboard:'|add:module.url_name|add:'_create' %}"><svg class="ico"><use href="#d-plus"/></svg>افزودن {{ module.title }}</a>{% endif %}</div>
+</div>
+
+<div class="tabs" role="tablist">
+  <a href="{% querystring status=None page=None %}" class="tab{% if not current_status %} is-on{% endif %}">همه <b>{{ total_count|fa_num }}</b></a>
+  {% for v, l in statuses %}<a href="{% querystring status=v page=None %}" class="tab{% if v == current_status %} is-on{% endif %}">{{ l }} <b>{{ status_counts|get_item:v|fa_num }}</b></a>{% endfor %}
+</div>
+
+<form class="toolbar" method="get">
+  <input type="hidden" name="status" value="{{ current_status }}">
+  <label class="search-box"><svg class="ico"><use href="#d-search"/></svg><input name="q" value="{{ q }}" maxlength="100" placeholder="جستجو در {{ module.title }}…" aria-label="جستجو"></label>
+  <select name="sort" onchange="this.form.submit()" aria-label="مرتب‌سازی">{% for v, l in sorts.items %}<option value="{{ v }}"{% if v == current_sort %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <button class="btn btn--ghost" type="submit">اعمال</button>
+  {% if q or current_status %}<a class="btn btn--ghost" href="{% url base_url|add:'_list' %}">پاک‌کردن فیلتر</a>{% endif %}
+</form>
+
+<form method="post" action="{% url base_url|add:'_bulk' %}" data-bulk>
+  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+  {% if can_bulk %}
+  <div class="bulkbar" data-bulkbar hidden>
+    <span><b data-bulk-count>۰</b> مورد انتخاب شده</span>
+    {% if is_admin %}
+    <button name="action" value="publish" class="btn btn--sm btn--ok"><svg class="ico"><use href="#d-check"/></svg>انتشار</button>
+    <button name="action" value="draft" class="btn btn--sm btn--ghost">پیش‌نویس</button>
+    <button name="action" value="archive" class="btn btn--sm btn--ghost"><svg class="ico"><use href="#d-archive"/></svg>بایگانی</button>
+    {% endif %}
+    <button name="action" value="delete" class="btn btn--sm btn--danger" data-confirm="موارد انتخاب‌شده به سطل زباله بروند؟"><svg class="ico"><use href="#d-trash"/></svg>حذف</button>
+  </div>
+  {% endif %}
+  <div class="table-wrap">
+  <table class="tbl">
+    <thead><tr>
+      {% if can_bulk %}<th class="col-check"><input type="checkbox" data-check-all aria-label="انتخاب همه"></th>{% endif %}
+      <th>عنوان</th><th>وضعیت</th>{% if has_views %}<th class="num">بازدید</th>{% endif %}<th class="hide-m">ثبت‌کننده</th><th class="hide-m">آخرین ویرایش</th><th class="col-actions">عملیات</th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}{% with o=r.obj %}
+    <tr>
+      {% if can_bulk %}<td class="col-check"><input type="checkbox" name="ids" value="{{ o.pk }}" data-check aria-label="انتخاب"></td>{% endif %}
+      <td class="cell-title">
+        {% if has_cover %}{% if o.cover_image %}<img class="thumb" src="{{ o.cover_image.url }}" alt="" loading="lazy">{% else %}<span class="thumb thumb--empty"><svg class="ico"><use href="#d-image"/></svg></span>{% endif %}{% endif %}
+        <div><a class="title-link" href="{% url base_url|add:'_edit' o.pk %}">{{ o }}</a>
+          <small class="muted">{% if o.is_pinned %}<span class="flag"><svg class="ico"><use href="#d-pin"/></svg>سنجاق</span>{% endif %}{% if o.is_featured %}<span class="flag"><svg class="ico"><use href="#d-star"/></svg>ویژه</span>{% endif %}{% if o.visibility != 'public' %}<span class="flag">{{ o.get_visibility_display }}</span>{% endif %}{% if o.published_at %}{{ o.published_at|jdate }}{% endif %}</small></div>
+      </td>
+      <td><span class="badge badge--{{ o.status }}">{{ o.get_status_display }}</span></td>
+      {% if has_views %}<td class="num">{{ o.view_count|fa_num }}</td>{% endif %}
+      <td class="hide-m">{{ o.created_by|default:"—" }}</td>
+      <td class="hide-m muted">{{ o.updated_at|jdatetime }}</td>
+      <td class="col-actions"><div class="acts">
+        {% if r.public_url %}<a class="icon-btn" href="{{ r.public_url }}" target="_blank" rel="noopener" title="مشاهده در سایت"><svg class="ico"><use href="#d-eye"/></svg></a>{% endif %}
+        {% if r.can_edit %}<a class="icon-btn" href="{% url base_url|add:'_edit' o.pk %}" title="ویرایش"><svg class="ico"><use href="#d-edit"/></svg></a>{% endif %}
+        {% if is_admin %}
+          {% if o.status != "published" %}<button class="icon-btn icon-btn--ok" type="submit" formaction="{% url base_url|add:'_action' o.pk 'publish' %}" formnovalidate title="انتشار"><svg class="ico"><use href="#d-check"/></svg></button>{% endif %}
+          {% if o.status != "archived" %}<button class="icon-btn" type="submit" formaction="{% url base_url|add:'_action' o.pk 'archive' %}" formnovalidate title="بایگانی"><svg class="ico"><use href="#d-archive"/></svg></button>{% endif %}
+        {% endif %}
+        {% if r.can_delete %}<a class="icon-btn icon-btn--danger" href="{% url base_url|add:'_delete' o.pk %}" title="حذف"><svg class="ico"><use href="#d-trash"/></svg></a>{% endif %}
+      </div></td>
+    </tr>
+    {% endwith %}{% empty %}
+    <tr><td colspan="9" class="empty">{% if q or current_status %}موردی با این فیلتر پیدا نشد.{% else %}هنوز موردی ثبت نشده است.{% if can_create %} <a href="{% url 'dashboard:'|add:module.url_name|add:'_create' %}">اولین مورد را بسازید</a>.{% endif %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</form>
+{% include "core/public/_pagination.html" %}
+{% endwith %}
+{% endblock %}

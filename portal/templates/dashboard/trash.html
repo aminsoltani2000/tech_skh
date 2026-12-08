@@ -1,0 +1,53 @@
+{% extends "dashboard/base.html" %}
+{% load core_tags dash_tags %}
+{% block title %}سطل زباله{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>سطل زباله</h1><p class="muted">{{ rows|length|fa_num }} مورد{% if total_size %} · {{ total_size|fsize }} پیوست{% endif %}. موارد حذف‌شده این‌جا می‌مانند تا بازیابی یا برای همیشه پاک شوند.</p></div>
+  <div class="page-head__actions">
+    {% if rows %}<form method="post" class="inline">{% csrf_token %}<button class="btn btn--danger btn--sm" name="action" value="empty" data-confirm="همهٔ موارد سطل زباله برای همیشه همراه فایل‌هایشان پاک شود؟ این کار قابل بازگشت نیست.">خالی‌کردن سطل</button></form>{% endif %}
+  </div>
+</div>
+
+<form class="toolbar" method="get">
+  <select name="module" onchange="this.form.submit()" aria-label="بخش"><option value="">همهٔ بخش‌ها</option>
+    {% for m in modules %}<option value="{{ m.key }}"{% if m.key == current_module %} selected{% endif %}>{{ m.title }}</option>{% endfor %}</select>
+  <noscript><button class="btn btn--ghost">اعمال</button></noscript>
+</form>
+
+<form method="post" data-bulk>
+  {% csrf_token %}
+  <div class="bulkbar" data-bulkbar hidden>
+    <span><b data-bulk-count>۰</b> مورد انتخاب شده</span>
+    <button name="action" value="restore" class="btn btn--sm btn--ok"><svg class="ico"><use href="#d-refresh"/></svg>بازیابی</button>
+    <button name="action" value="purge" class="btn btn--sm btn--danger" data-confirm="موارد انتخاب‌شده برای همیشه همراه فایل‌هایشان حذف شوند؟"><svg class="ico"><use href="#d-trash"/></svg>حذف دائمی</button>
+  </div>
+  <div class="table-wrap">
+  <table class="tbl">
+    <thead><tr><th class="col-check"><input type="checkbox" data-check-all aria-label="انتخاب همه"></th><th>عنوان</th><th>بخش</th><th class="hide-m">حذف‌کننده</th><th class="hide-m">زمان حذف</th><th class="num">فایل‌ها</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td class="col-check"><input type="checkbox" name="ids" value="{{ r.key }}" data-check aria-label="انتخاب"></td>
+      <td>{{ r.title }}</td>
+      <td>{{ r.module.title }}</td>
+      <td class="hide-m">{{ r.deleted_by|default:"—" }}</td>
+      <td class="hide-m muted">{{ r.deleted_at|jdatetime }}</td>
+      <td class="num">{% if r.files %}{{ r.files|fa_num }} · {{ r.size|fsize }}{% else %}—{% endif %}</td>
+    </tr>
+    {% empty %}<tr><td colspan="6" class="empty">سطل زباله خالی است.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</form>
+<p class="muted">موارد سطل زباله بعد از {{ purge_days|fa_num }} روز با دستور <code class="ltr">python manage.py purge_trash</code> (در زمان‌بند سرور) خودکار پاک می‌شوند.</p>
+
+<section class="panel">
+  <div class="panel__head"><h2>فایل‌های بلااستفادهٔ رسانه</h2></div>
+  {% if orphan_count %}
+  <p>{{ orphan_count|fa_num }} فایل ({{ orphan_size|fsize }}) روی دیسک هست که هیچ مطلبی از آن‌ها استفاده نمی‌کند (مثلاً بازماندهٔ جابه‌جایی‌های قدیمی). فایل‌های کمتر از ۲۴ ساعت دست‌نخورده می‌مانند.</p>
+  <form method="post">{% csrf_token %}<button class="btn btn--danger btn--sm" name="action" value="cleanup_media" data-confirm="فایل‌های بلااستفاده برای همیشه پاک شوند؟">پاک‌سازی فایل‌های بلااستفاده</button></form>
+  {% else %}<p class="empty">فایل بلااستفاده‌ای روی دیسک نیست.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,3 @@
+<nav class="card"><a href="{% url 'dashboard:home' %}">داشبورد</a>
+{% for m in nav_modules %}<a href="{% url 'dashboard:'|add:m.url_name|add:'_list' %}">{{ m.title }}</a>{% endfor %}
+{% if is_admin %}<a href="{% url 'dashboard:curriculum_home' %}">ساختار آموزشی</a><a href="{% url 'dashboard:contact_list' %}">پیام‌های تماس</a>{% endif %}</nav>

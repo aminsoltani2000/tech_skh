@@ -1,0 +1,2 @@
+{% extends "core/public/detail.html" %}
+{% block meta %}<p class="muted">{% if object.category %}{{ object.category.name }}{% endif %}{% if object.academic_year %} · سال تحصیلی {{ object.academic_year }}{% endif %}</p>{% endblock %}

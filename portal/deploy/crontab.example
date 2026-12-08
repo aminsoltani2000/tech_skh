@@ -1,0 +1,4 @@
+# هر شب ساعت ۳: پاک‌کردن سطل زباله‌ی قدیمی و فعالیت‌های قدیمی
+0 3 * * *  cd /srv/portal && /srv/portal/venv/bin/python manage.py purge_trash
+# هر هفته: گزارش فایل‌های بلااستفادهٔ رسانه (برای پاک‌کردن --delete اضافه کنید)
+30 3 * * 0 cd /srv/portal && /srv/portal/venv/bin/python manage.py cleanup_media

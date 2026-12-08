@@ -1,0 +1,42 @@
+from django.conf import settings
+from django.contrib.auth import login
+from django.contrib.auth.views import LoginView
+from django.http import Http404
+from django.urls import reverse, reverse_lazy
+from django.utils.decorators import method_decorator
+from django.views.generic import CreateView
+
+from apps.core.ratelimit import ratelimit
+
+from .forms import RegisterForm
+
+
+@method_decorator(ratelimit("login", 10, 600), name="dispatch")  # ۱۰ تلاش در ۱۰ دقیقه برای هر آی‌پی
+class SiteLoginView(LoginView):
+    """ورود با نام کاربری و گذرواژه. مدیر/نویسنده بدون «next» مستقیم به داشبورد می‌رود، بیننده به صفحهٔ اصلی."""
+
+    template_name = "accounts/login.html"
+    redirect_authenticated_user = True
+
+    def get_default_redirect_url(self):
+        user = self.request.user
+        if user.is_authenticated and getattr(user, "has_dashboard_access", False):
+            return reverse("dashboard:home")
+        return super().get_default_redirect_url()
+
+
+@method_decorator(ratelimit("register", 5, 3600), name="dispatch")
+class RegisterView(CreateView):
+    form_class = RegisterForm
+    template_name = "accounts/register.html"
+    success_url = reverse_lazy("core:home")
+
+    def dispatch(self, request, *args, **kwargs):
+        if not settings.SITE_CONFIG["features"].get("user_registration"):
+            raise Http404
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        login(self.request, self.object)
+        return response

@@ -1,0 +1,49 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+{% block title %}{% if is_new %}{{ entity.singular }} جدید{% else %}ویرایش {{ entity.singular }}{% endif %}{% endblock %}
+{% block head_extra %}{{ media }}<script src="{% static 'js/formset-add.js' %}" defer></script>{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'dashboard:data_home' %}">تنظیمات سایت</a> ‹ <a href="{{ back_url }}">{{ entity.title }}</a> ‹ {% if is_new %}جدید{% else %}ویرایش{% endif %}</p>
+<div class="page-head"><div><h1>{% if is_new %}{{ entity.singular }} جدید{% else %}ویرایش: {{ obj }}{% endif %}</h1></div></div>
+<form method="post" enctype="multipart/form-data" novalidate class="editor" data-editor>
+  {% csrf_token %}
+  {% for h in form.hidden_fields %}{{ h }}{% endfor %}
+  {% if form.non_field_errors %}<div class="alert alert--error" role="alert"><span>{{ form.non_field_errors }}</span></div>{% endif %}
+  {% if form.errors and not form.non_field_errors %}<div class="alert alert--error" role="alert"><span>چند فیلد نیاز به اصلاح دارند؛ موارد قرمز را ببینید.</span></div>{% endif %}
+  <section class="panel two-col">
+    {% for f in form.visible_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+  </section>
+  {% if fs %}
+  <section class="panel" data-formset="items">
+    <div class="panel__head"><h2>آیتم‌های منو</h2><small class="muted">زیرمنو فقط یک سطح دارد؛ ترتیب با عدد کوچک‌تر جلوتر است.</small></div>
+    {{ fs.management_form }}
+    {% if fs.non_form_errors %}<div class="alert alert--error"><span>{{ fs.non_form_errors }}</span></div>{% endif %}
+    <div class="fs-rows" data-formset-rows>{% for f in fs %}<div class="fs-row">{{ f.as_div }}</div>{% endfor %}</div>
+    <template><div class="fs-row">{{ fs.empty_form.as_div }}</div></template>
+    <button type="button" class="btn btn--ghost btn--sm" data-formset-add hidden><svg class="ico"><use href="#d-plus"/></svg>افزودن ردیف</button>
+  </section>
+  {% endif %}
+  <div class="upbar" data-upbar hidden role="status" aria-live="polite">
+    <div class="upbar__text"><b data-up-text>در حال ذخیره…</b><small class="muted" data-up-sub></small></div>
+    <div class="meter meter--ok"><i data-up-fill style="width:0"></i></div>
+    <button type="button" class="btn btn--ghost btn--sm" data-up-cancel>لغو</button>
+  </div>
+  <div class="savebar">
+    <a class="btn btn--ghost" href="{{ back_url }}">انصراف</a><span class="grow"></span>
+    <button class="btn btn--ghost" type="submit" name="_continue" value="1">ذخیره و ادامه</button>
+    <button class="btn btn--primary" type="submit"><svg class="ico"><use href="#d-save"/></svg>ذخیره</button>
+  </div>
+</form>
+{% if entity.key == "menus" and not is_new %}
+<section class="panel">
+  <div class="panel__head"><h2>ساخت خودکار زیرمنوی مقاطع</h2></div>
+  <p class="muted">برای بخش‌هایی که فیلتر مقطع دارند (مثل «آموزش معلمان» یا «محتوای آموزشی»): زیر آیتم انتخابی، برای هر مقطع فعال (مثلاً ابتدایی، متوسطه اول، متوسطه دوم) یک زیرمنو ساخته می‌شود. ترتیب و عنوان را بعداً در همین صفحه می‌توانید عوض کنید. مقطع تازه‌ای که اضافه کردید را با زدن دوباره‌ی دکمه اضافه کنید.</p>
+  {% if top_items %}
+  <form method="post" action="{% url 'dashboard:data_menu_stages' obj.pk %}" class="toolbar">{% csrf_token %}
+    <select name="parent" aria-label="آیتم والد">{% for it in top_items %}<option value="{{ it.pk }}">{{ it.title }}</option>{% endfor %}</select>
+    <button class="btn btn--primary btn--sm" type="submit">ساخت زیرمنوها</button>
+  </form>
+  {% else %}<p class="empty">ابتدا آیتم‌های منو را ذخیره کنید.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

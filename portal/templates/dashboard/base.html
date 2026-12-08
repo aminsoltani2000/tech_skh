@@ -1,0 +1,76 @@
+{% load static core_tags dash_tags %}<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}داشبورد{% endblock %} — {{ SITE.identity.short_name }}</title>
+  <link rel="icon" href="{% static SITE.assets.favicon %}" type="image/svg+xml">
+  <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
+  <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=2">
+  <script>document.documentElement.classList.add("js")</script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="dash-body">
+{% include "dashboard/_icons.html" %}
+{% with u=request.resolver_match.url_name %}
+<div class="dash">
+  <aside class="side" id="side" aria-label="منوی داشبورد">
+    <a class="side__brand" href="{% url 'dashboard:home' %}">
+      <img src="{% static SITE.assets.logo %}" alt="" width="40" height="40">
+      <span>{{ SITE.identity.short_name }}<small>پنل مدیریت</small></span>
+    </a>
+    <nav class="side__nav">
+      <a href="{% url 'dashboard:home' %}"{% if u == 'home' %} class="is-active" aria-current="page"{% endif %}><svg class="ico"><use href="#d-home"/></svg>نمای کلی</a>
+      {% if is_admin %}
+      <a href="{% url 'dashboard:analytics' %}"{% if u == 'analytics' %} class="is-active" aria-current="page"{% endif %}><svg class="ico"><use href="#d-chart"/></svg>آمار و ترافیک</a>
+      <a href="{% url 'dashboard:activity' %}"{% if u == 'activity' %} class="is-active" aria-current="page"{% endif %}><svg class="ico"><use href="#d-clock"/></svg>گزارش فعالیت‌ها</a>
+      <a href="{% url 'dashboard:system' %}"{% if u == 'system' %} class="is-active" aria-current="page"{% endif %}><svg class="ico"><use href="#d-server"/></svg>سلامت سامانه</a>
+      {% endif %}
+      <h4>محتوا</h4>
+      {% for m in nav_modules %}
+      <a href="{% url 'dashboard:'|add:m.url_name|add:'_list' %}"{% if module.key == m.key %} class="is-active" aria-current="page"{% endif %}><svg class="ico"><use href="#d-{{ m.key|mod_icon }}"/></svg>{{ m.title }}</a>
+      {% endfor %}
+      {% if is_admin %}
+      <h4>مدیریت</h4>
+      <a href="{% url 'dashboard:data_home' %}"{% if u|slice:':5' == 'data_' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-star"/></svg>تنظیمات سایت<small class="side__hint">بنر، افراد، دسته‌ها</small></a>
+      <a href="{% url 'dashboard:curriculum_home' %}"{% if u|slice:':10' == 'curriculum' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-grid"/></svg>ساختار آموزشی</a>
+      <a href="{% url 'dashboard:contact_list' %}"{% if u|slice:':7' == 'contact' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-mail"/></svg>پیام‌های تماس{% if unread_messages %}<b class="pill">{{ unread_messages|fa_num }}</b>{% endif %}</a>
+      <a href="{% url 'dashboard:users_list' %}"{% if u|slice:':5' == 'users' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-users"/></svg>کاربران</a>
+      <a href="{% url 'dashboard:trash' %}"{% if u == 'trash' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-trash"/></svg>سطل زباله{% if trash_count %}<b class="pill pill--muted">{{ trash_count|fa_num }}</b>{% endif %}</a>
+      <a href="{{ django_admin_url }}" target="_blank" rel="noopener"><svg class="ico"><use href="#d-shield"/></svg>پنل پیشرفته<small class="side__hint">Django Admin</small></a>
+      {% endif %}
+    </nav>
+    <div class="side__foot">
+      <a href="{% url 'core:home' %}" target="_blank" rel="noopener"><svg class="ico"><use href="#d-external"/></svg>مشاهدهٔ سایت</a>
+    </div>
+  </aside>
+  <script>try{var _s=document.getElementById("side"),_v=sessionStorage.getItem("dashSideScroll");if(_s&&_v)_s.scrollTop=+_v}catch(e){}</script>
+  <div class="side-backdrop" data-side-close hidden></div>
+
+  <div class="main">
+    <header class="top">
+      <button class="icon-btn side-toggle" type="button" data-side-toggle aria-controls="side" aria-label="منو"><svg class="ico"><use href="#d-menu"/></svg></button>
+      <span class="top__date">{% jtoday %}</span>
+      <div class="top__end">
+        <a class="top__link" href="{% url 'core:home' %}" target="_blank" rel="noopener"><svg class="ico"><use href="#d-globe"/></svg><span>سایت</span></a>
+        <details class="usermenu">
+          <summary><span class="avatar" aria-hidden="true">{{ request.user.username|slice:':1'|upper }}</span><span class="usermenu__name">{{ request.user.get_full_name|default:request.user.username }}<small>{{ request.user.get_role_display }}</small></span></summary>
+          <div class="usermenu__pop">
+            <a href="{% url 'dashboard:password' %}"><svg class="ico"><use href="#d-key"/></svg>تغییر گذرواژه</a>
+            <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit"><svg class="ico"><use href="#d-logout"/></svg>خروج از حساب</button></form>
+          </div>
+        </details>
+      </div>
+    </header>
+
+    <main class="content" id="content">
+      {% for m in messages %}<div class="alert alert--{{ m.level_tag }}" role="status"><span>{{ m }}</span><button type="button" class="alert__x" data-dismiss aria-label="بستن"><svg class="ico"><use href="#d-close"/></svg></button></div>{% endfor %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endwith %}
+<script src="{% static 'js/dashboard.js' %}?v=2" defer></script>
+</body></html>

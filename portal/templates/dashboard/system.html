@@ -1,0 +1,42 @@
+{% extends "dashboard/base.html" %}
+{% load dash_tags core_tags %}
+{% block title %}سلامت سامانه{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>سلامت سامانه</h1><p class="muted">وضعیت سرور و برنامه. نشانگرهای بالا هر ۵ ثانیه به‌صورت زنده به‌روز می‌شوند.</p></div>
+  <span class="live-note"><span class="live-dot"></span>زنده</span>
+</div>
+
+{% if sys.warnings %}
+<div class="alert alert--warning" role="alert"><svg class="ico"><use href="#d-alert"/></svg><div><b>نکته‌های امنیتی و پیکربندی</b><ul>{% for w in sys.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div></div>
+{% endif %}
+
+<section class="panel">
+  {% with system=sys %}{% include "dashboard/_gauges.html" %}{% endwith %}
+</section>
+
+<section class="grid-2">
+  <div class="panel">
+    <div class="panel__head"><h2>برنامه</h2></div>
+    <dl class="kv">
+      <dt>مصرف حافظهٔ برنامه</dt><dd data-live-text="process_rss">{{ sys.process_rss|fsize }}</dd>
+      <dt>زمان روشن‌بودن برنامه</dt><dd>{{ sys.app_uptime|duration }}</dd>
+      <dt>زمان روشن‌بودن سرور</dt><dd>{{ sys.boot_uptime|duration }}</dd>
+      <dt>نسخهٔ پایتون</dt><dd class="ltr">{{ sys.python }}</dd>
+      <dt>نسخهٔ جنگو</dt><dd class="ltr">{{ sys.django }}</dd>
+      <dt>سیستم‌عامل</dt><dd class="ltr">{{ sys.platform }}</dd>
+      <dt>حالت DEBUG</dt><dd>{% if sys.debug %}<span class="badge badge--review">روشن</span>{% else %}<span class="badge badge--published">خاموش</span>{% endif %}</dd>
+    </dl>
+  </div>
+  <div class="panel">
+    <div class="panel__head"><h2>داده و فایل‌ها</h2></div>
+    <dl class="kv">
+      <dt>پایگاه داده</dt><dd>{{ sys.db_vendor }}</dd>
+      <dt>حجم پایگاه داده</dt><dd>{{ sys.db_size|fsize }}</dd>
+      <dt>فایل‌های بارگذاری‌شده</dt><dd>{{ sys.media_files|fa_num }} فایل · {{ sys.media_size|fsize }}</dd>
+      <dt>نوع کش</dt><dd class="ltr">{{ sys.cache }}</dd>
+      <dt>کتابخانهٔ psutil</dt><dd>{% if sys.psutil %}نصب است{% else %}نصب نیست (آمار ساده‌تر){% endif %}</dd>
+    </dl>
+  </div>
+</section>
+{% endblock %}

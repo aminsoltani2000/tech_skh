@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ page_title }}</h1>
+{% include "core/public/_filters.html" %}
+{% for q in items %}
+  <article class="card"><p class="muted">{{ q.course.name }} ({{ q.course.stage.name }}){% if q.grade %} · {{ q.grade.name }}{% endif %} · {{ q.get_question_type_display }} · {{ q.get_difficulty_display }}</p>
+  <a href="{{ q.get_absolute_url }}">{{ q }}</a></article>
+{% empty %}<p>سؤالی یافت نشد.</p>{% endfor %}
+{% include "core/public/_pagination.html" %}
+{% endblock %}

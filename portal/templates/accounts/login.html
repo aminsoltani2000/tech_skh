@@ -1,0 +1,54 @@
+{% load static %}<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>ورود — {{ SITE.identity.short_name }}</title>
+  <link rel="icon" href="{% static SITE.assets.favicon %}" type="image/svg+xml">
+  <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
+  <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=1">
+</head>
+<body class="dash-body">
+{% include "dashboard/_icons.html" %}
+<div class="auth">
+  <main class="auth__form">
+    <a class="auth__logo" href="{% url 'core:home' %}"><img src="{% static SITE.assets.logo %}" alt="" width="48" height="48"><b>{{ SITE.header.title }}</b></a>
+    <h1>ورود به حساب</h1>
+    <p>نام کاربری و گذرواژهٔ خود را وارد کنید.</p>
+    {% if form.non_field_errors %}<div class="alert alert--error" role="alert"><svg class="ico"><use href="#d-alert"/></svg><span>{{ form.non_field_errors }}</span></div>{% endif %}
+    <form method="post" novalidate>{% csrf_token %}
+      <div class="fld{% if form.username.errors %} has-error{% endif %}">
+        <label for="{{ form.username.id_for_label }}">نام کاربری</label>
+        <input type="text" name="{{ form.username.html_name }}" id="{{ form.username.id_for_label }}" value="{{ form.username.value|default:'' }}" autocomplete="username" autocapitalize="none" autofocus required dir="ltr" style="text-align:left">
+        {% for e in form.username.errors %}<small class="err">{{ e }}</small>{% endfor %}
+      </div>
+      <div class="fld{% if form.password.errors %} has-error{% endif %}">
+        <label for="{{ form.password.id_for_label }}">گذرواژه</label>
+        <div class="pw">
+          <input type="password" name="{{ form.password.html_name }}" id="{{ form.password.id_for_label }}" autocomplete="current-password" required dir="ltr" style="text-align:left">
+          <button type="button" class="pw__t" data-toggle-password aria-label="نمایش گذرواژه"><svg class="ico"><use href="#d-eye"/></svg></button>
+        </div>
+        {% for e in form.password.errors %}<small class="err">{{ e }}</small>{% endfor %}
+      </div>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn btn--primary" type="submit"><svg class="ico"><use href="#d-shield"/></svg>ورود</button>
+    </form>
+    <div class="auth__links">
+      <a href="{% url 'core:home' %}">‹ بازگشت به سایت</a>
+      {% if SITE.features.user_registration %}<a href="{% url 'accounts:register' %}">ثبت‌نام</a>{% endif %}
+    </div>
+  </main>
+  <aside class="auth__art" aria-hidden="true">
+    <h2>{{ SITE.header.title }}</h2>
+    <p>{{ SITE.header.subtitle }}</p>
+    <ul>
+      <li><svg class="ico"><use href="#d-news"/></svg>مدیریت اخبار، اطلاعیه‌ها و محتوای آموزشی</li>
+      <li><svg class="ico"><use href="#d-video"/></svg>وبینارها، فیلم‌ها و پیوست‌ها</li>
+      <li><svg class="ico"><use href="#d-chart"/></svg>آمار بازدید و وضعیت سرور</li>
+    </ul>
+  </aside>
+</div>
+<script src="{% static 'js/dashboard.js' %}?v=1" defer></script>
+</body></html>

@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block main %}
+<header class="page-head"><div class="wrap">
+  <p class="crumbs"><a href="{% url 'core:home' %}">صفحهٔ اصلی</a> / درباره ما</p>
+  <h1>{{ title }}</h1>
+  <p class="page-lead">{{ lead }}</p>
+</div></header>
+
+<div class="wrap">
+  {% include "core/_messages.html" %}
+  {% if page and page.body %}
+  <section class="section"><div class="prose">{{ page.body|safe }}</div></section>{# بدنه هنگام ذخیره پاک‌سازی شده است #}
+  {% endif %}
+
+  <section class="section" aria-labelledby="areas-title">
+    <div class="section__head"><h2 class="section__title" id="areas-title">حوزه‌های فعالیت</h2></div>
+    <div class="areas">
+      <a class="area" href="{% url 'news:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-news"/></svg></span><h3>اطلاع‌رسانی</h3><p>اخبار، اطلاعیه‌ها و بخشنامه‌های اداره و گروه‌های آموزشی</p></a>
+      <a class="area" href="{% url 'teacher_resources:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-video"/></svg></span><h3>آموزش معلمان</h3><p>مقاله، درسنامه و فیلم‌های توسعهٔ حرفه‌ای</p></a>
+      <a class="area" href="{% url 'webinars:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-calendar"/></svg></span><h3>وبینارها</h3><p>جلسات آموزشی زنده و آرشیو ضبط‌شده‌ها</p></a>
+      <a class="area" href="{% url 'educational_groups:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-users"/></svg></span><h3>گروه‌های آموزشی</h3><p>گروه‌های درسی هر مقطع، سرگروه و راه‌های ارتباطی</p></a>
+      <a class="area" href="{% url 'question_bank:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-question"/></svg></span><h3>بانک سؤالات</h3><p>سؤال‌های طبقه‌بندی‌شده بر اساس درس، پایه و فصل</p></a>
+      <a class="area" href="{% url 'festivals:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-award"/></svg></span><h3>جشنواره‌ها</h3><p>فراخوان‌ها، شیوه‌نامه‌ها و نتایج جشنواره‌ها</p></a>
+    </div>
+  </section>
+</div>
+
+<section class="band band--dark section"><div class="wrap">
+  <div class="section__head"><h2 class="section__title">پرتال در یک نگاه</h2></div>
+  <div class="stats">{% load core_tags %}{% for label, count in stats %}<div class="stat"><b>{{ count|fa_digits }}</b><span>{{ label }}</span></div>{% endfor %}</div>
+</div></section>
+
+<section class="band band--primary"><div class="wrap cta">
+  <h2>پرسش یا پیشنهادی دارید؟</h2>
+  <p>نظرات و پیشنهادهای شما به بهتر شدن پرتال کمک می‌کند.</p>
+  <a class="btn btn--accent" href="{% url 'contact:form' %}">ارتباط با ما</a>
+</div></section>
+{% endblock %}

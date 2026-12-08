@@ -1,0 +1,28 @@
+from django.conf import settings
+from django.conf.urls.static import static
+from django.contrib import admin
+from django.urls import include, path
+
+handler403 = "apps.core.views.errors.permission_denied"
+
+urlpatterns = [
+    # آدرس پنل از ADMIN_URL (متغیر محیطی) خوانده می‌شود تا در تولید قابل پنهان‌سازی باشد.
+    path(settings.ADMIN_URL, admin.site.urls),
+    path("accounts/", include("apps.accounts.urls")),
+    path("dashboard/", include("apps.dashboard.urls")),
+    path("news/", include("apps.news.urls")),
+    path("teacher-resources/", include("apps.teacher_resources.urls")),
+    path("webinars/", include("apps.webinars.urls")),
+    # ترتیب مهم است: مسیر اختصاصی گروه‌های درسی پیش از /organizations/
+    path("organizations/educational-groups/", include("apps.educational_groups.urls")),
+    path("organizations/", include("apps.organizations.urls")),
+    path("educational-content/", include("apps.educational_content.urls")),
+    path("question-bank/", include("apps.question_bank.urls")),
+    path("festivals/", include("apps.festivals.urls")),
+    path("reports/", include("apps.reports.urls")),
+    path("contact/", include("apps.contact.urls")),
+    path("", include("apps.core.urls")),
+]
+
+if settings.DEBUG:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
