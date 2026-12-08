@@ -2,10 +2,12 @@
 <html lang="{{ SITE.identity.language_code }}" dir="{{ SITE.identity.direction }}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% if seo.title %}{{ seo.title }}{{ SITE.seo.title_suffix }}{% else %}{{ SITE.identity.name }}{% endif %}</title>
   <meta name="description" content="{{ seo.description|default:SITE.seo.default_description }}">
   <meta name="theme-color" content="{{ SITE.theme.theme_color }}">
+  <meta name="color-scheme" content="light dark">
+  <script>(function(){try{var t=localStorage.getItem("theme");if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);if(t==="dark"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#0f1b24")}}catch(e){}})()</script>
   {% if seo.robots %}<meta name="robots" content="{{ seo.robots }}">{% endif %}
   {% if seo.canonical %}<link rel="canonical" href="{{ seo.canonical }}">{% endif %}
   <link rel="icon" href="{% static SITE.assets.favicon %}" type="image/svg+xml">
@@ -16,7 +18,7 @@
   {% if seo.image %}<meta property="og:image" content="{{ seo.image }}">{% endif %}
   <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
-  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=9">
+  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=11">
   <script>document.documentElement.classList.add("js")</script>
   {% block head_extra %}{% endblock %}
 </head>
@@ -35,6 +37,7 @@
 </div></div>{% endblock %}
 
 <header class="site-header"><div class="wrap">
+  <button class="menu-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="منو"><svg class="ico"><use href="#i-menu"/></svg></button>
   <a class="brand" href="{% url 'core:home' %}">
     <img src="{% static SITE.assets.logo %}" alt="" width="48" height="48">
     <span class="brand__title">{{ SITE.header.title }}<span class="brand__sub">{{ SITE.header.subtitle }}</span></span>
@@ -54,7 +57,13 @@
       <a class="btn btn--ghost btn--sm" href="{% url 'accounts:login' %}"><svg class="ico"><use href="#i-user"/></svg> ورود</a>
       {% if SITE.features.user_registration %}<a class="btn btn--sm" href="{% url 'accounts:register' %}">ثبت‌نام</a>{% endif %}
     {% endif %}
-    <button class="menu-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="منو"><svg class="ico"><use href="#i-menu"/></svg></button>
+    <button class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="تغییر به تم شب" title="تغییر تم روز / شب" data-theme-toggle>
+      <span class="theme-switch__sky" aria-hidden="true">
+        <i class="cloud cloud--1"></i><i class="cloud cloud--2"></i><i class="cloud cloud--3"></i>
+        <i class="star star--1"></i><i class="star star--2"></i><i class="star star--3"></i><i class="star star--4"></i><i class="star star--5"></i>
+      </span>
+      <span class="theme-switch__knob" aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>
   </div>
 </div></header>
 {% menu "main" %}
@@ -98,6 +107,16 @@
   </div>
   <div class="footer-bottom"><div class="wrap">{{ SITE.footer.copyright_text }}</div></div>
 </footer>{% endblock %}
+<nav class="tabbar" id="tabbar" aria-label="دسترسی سریع">
+  {% url 'core:home' as home_url %}{% url 'news:list' as news_url %}
+  <a href="{{ home_url }}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg><span>خانه</span></a>
+  <a href="{{ news_url }}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-news"/></svg><span>اخبار</span></a>
+  {% if SITE.features.search %}<button type="button" data-open-search aria-controls="q"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><span>جستجو</span></button>{% endif %}
+  {% if user.is_authenticated %}
+    {% if user.has_dashboard_access %}<a href="{% url 'dashboard:home' %}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>داشبورد</span></a>
+    {% else %}<form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>خروج</span></button></form>{% endif %}
+  {% else %}<a href="{% url 'accounts:login' %}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>ورود</span></a>{% endif %}
+</nav>
 <button class="to-top" type="button" aria-label="رفتن به بالای صفحه" title="رفتن به بالا" hidden><svg class="ico" aria-hidden="true"><use href="#i-top"/></svg></button>
-<script src="{% static 'js/site.js' %}?v=9" defer></script>
+<script src="{% static 'js/site.js' %}?v=11" defer></script>
 </body></html>

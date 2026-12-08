@@ -19,7 +19,7 @@ class UnitLinkedModel(models.Model):
 
 
 class StageLinkedModel(models.Model):
-    """مخاطب بر اساس مقطع (متوسطه اول/دوم/فنی‌وحرفه‌ای و ...)."""
+    """مخاطب بر اساس مقطع (ابتدایی/متوسطه اول/متوسطه دوم/هنرستان)."""
 
     stages = models.ManyToManyField(
         "curriculum.Stage", verbose_name="مقاطع", blank=True, related_name="%(app_label)s_%(class)s_set"

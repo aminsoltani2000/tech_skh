@@ -173,7 +173,7 @@
       if (e.key === "Escape" && form.classList.contains("is-open")) { setOpen(false); go.focus(); }
     });
     document.addEventListener("pointerdown", function (e) {
-      if (form.classList.contains("is-open") && !input.value && !form.contains(e.target)) setOpen(false);
+      if (form.classList.contains("is-open") && !input.value && !form.contains(e.target) && !(e.target.closest && e.target.closest("[data-open-search]"))) setOpen(false);
     });
   }
 })();
@@ -320,4 +320,92 @@
     layout(); setCurrent(0); schedule();
   }
   [].forEach.call(document.querySelectorAll("[data-coverflow]"), initCoverflow);
+})();
+
+
+/* ───── تم شب و روز: دکمهٔ اسلایدی؛ تغییر رنگ به‌صورت دایره‌ای از محل دکمه پخش می‌شود ───── */
+(function () {
+  var root = document.documentElement;
+  var btn = document.querySelector("[data-theme-toggle]");
+  if (!btn) return;
+  var meta = document.querySelector('meta[name="theme-color"]');
+  var lightColor = meta ? meta.getAttribute("content") : "#1479a0";
+  if (lightColor === "#0f1b24") lightColor = "#1479a0";
+  var DARK_COLOR = "#0f1b24";
+
+  function isDark() { return root.getAttribute("data-theme") === "dark"; }
+  function sync() {
+    var d = isDark();
+    btn.setAttribute("aria-checked", d ? "true" : "false");
+    btn.setAttribute("aria-label", d ? "تغییر به تم روز" : "تغییر به تم شب");
+    btn.title = d ? "تم روز" : "تم شب";
+    if (meta) meta.setAttribute("content", d ? DARK_COLOR : lightColor);
+  }
+  function apply(theme, save) {
+    root.setAttribute("data-theme", theme);
+    if (save) { try { localStorage.setItem("theme", theme); } catch (e) {} }
+    sync();
+  }
+  sync();
+
+  btn.addEventListener("click", function () {
+    var next = isDark() ? "light" : "dark";
+    var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) { apply(next, true); return; }
+    if (!document.startViewTransition) {
+      // مرورگرهای قدیمی‌تر: محو‌شدن ساده‌ی رنگ‌ها
+      root.classList.add("theme-anim");
+      apply(next, true);
+      setTimeout(function () { root.classList.remove("theme-anim"); }, 450);
+      return;
+    }
+    var r = btn.getBoundingClientRect();
+    var x = r.left + r.width / 2, y = r.top + r.height / 2;
+    var end = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    var vt = document.startViewTransition(function () { apply(next, true); });
+    vt.ready.then(function () {
+      root.animate(
+        { clipPath: ["circle(0px at " + x + "px " + y + "px)", "circle(" + end + "px at " + x + "px " + y + "px)"] },
+        { duration: 650, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }
+      );
+    }, function () {});
+  });
+
+  // اگر کاربر هنوز انتخابی نکرده، تغییر تنظیم سیستم‌عامل را دنبال کن
+  var mq = window.matchMedia("(prefers-color-scheme: dark)");
+  var onMq = function (e) {
+    var saved = null; try { saved = localStorage.getItem("theme"); } catch (er) {}
+    if (saved !== "dark" && saved !== "light") apply(e.matches ? "dark" : "light", false);
+  };
+  if (mq.addEventListener) mq.addEventListener("change", onMq);
+  // هماهنگی بین تب‌ها
+  window.addEventListener("storage", function (e) {
+    if (e.key === "theme" && (e.newValue === "dark" || e.newValue === "light")) apply(e.newValue, false);
+  });
+})();
+
+
+/* ───── نوار پایین موبایل: برجسته‌کردن صفحهٔ فعلی و باز‌کردن جستجو ───── */
+(function () {
+  var bar = document.getElementById("tabbar");
+  if (!bar) return;
+  var path = location.pathname;
+  [].forEach.call(bar.querySelectorAll("a[data-tab]"), function (a) {
+    var h = a.getAttribute("href") || "";
+    var on = h === "/" ? path === "/" : h && path.indexOf(h) === 0;
+    if (on) a.setAttribute("aria-current", "page");
+  });
+  var opener = bar.querySelector("[data-open-search]");
+  var form = document.querySelector("[data-search]");
+  if (!opener || !form) return;
+  var input = form.querySelector("input[name=q]"), go = form.querySelector(".search__go");
+  opener.setAttribute("aria-expanded", "false");
+  opener.addEventListener("click", function () {
+    form.classList.add("is-open");
+    if (go) go.setAttribute("aria-expanded", "true");
+    if (input) input.focus();
+  });
+  new MutationObserver(function () {
+    opener.setAttribute("aria-expanded", form.classList.contains("is-open") ? "true" : "false");
+  }).observe(form, { attributes: true, attributeFilter: ["class"] });
 })();

@@ -26,6 +26,8 @@
   {% endif %}
   <div class="kpi"><span class="kpi__ico kpi__ico--rose"><svg class="ico"><use href="#d-clock"/></svg></span>
     <div><small>در انتظار تأیید</small><b>{{ totals.review|fa_num }}</b><em class="muted">{{ totals.draft|fa_num }} پیش‌نویس</em></div></div>
+  {% if is_admin and sms_credit %}<a class="kpi kpi--link" href="{% url 'dashboard:sms_settings' %}"><span class="kpi__ico kpi__ico--amber"><svg class="ico"><use href="#d-mail"/></svg></span>
+    <div><small>اعتبار پیامک (sms.ir)</small><b>{% if sms_credit.ok %}{{ sms_credit.value|fa_num }}{% else %}—{% endif %}</b><em class="muted">{% if sms_credit.ok %}مشاهدهٔ تنظیمات{% else %}دریافت اعتبار ناموفق بود{% endif %}</em></div></a>{% endif %}
   {% if is_admin %}<a class="kpi kpi--link" href="{% url 'dashboard:contact_list' %}"><span class="kpi__ico kpi__ico--violet"><svg class="ico"><use href="#d-mail"/></svg></span>
     <div><small>پیام‌های جدید</small><b>{{ unread_messages|default:0|fa_num }}</b><em class="muted">مشاهدهٔ صندوق</em></div></a>{% endif %}
 </section>

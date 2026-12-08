@@ -71,10 +71,10 @@ _SITE = {
     },
     # ── رنگ‌های برند (به‌صورت CSS Variable در همهٔ صفحات اعمال می‌شود) ──
     "theme": {
-        "primary": "#0e6e8c",
-        "primary_dark": "#0a4f66",
+        "primary": "#1479a0",
+        "primary_dark": "#0f6685",
         "accent": "#e9a23b",
-        "theme_color": "#0e6e8c",   # رنگ نوار مرورگر موبایل
+        "theme_color": "#1479a0",   # رنگ نوار مرورگر موبایل
     },
     # ── کلیدهای روشن/خاموش‌کردن قابلیت‌ها (Feature Flags) ───
     "features": {

@@ -23,6 +23,8 @@ DEBUG = env.bool("DEBUG", default=False)
 ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=[])
 CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 ADMIN_URL = env("ADMIN_URL", default="admin/")
+# کلید API پیامک sms.ir (اختیاری؛ اگر پر باشد بر مقدار ذخیره‌شده در پنل برتری دارد و در دیتابیس نمی‌ماند)
+SMSIR_API_KEY = env("SMSIR_API_KEY", default="")
 
 # ── اپلیکیشن‌ها ────────────────────────────────────────────
 DJANGO_APPS = [
@@ -37,6 +39,7 @@ DJANGO_APPS = [
 
 LOCAL_APPS = [
     "apps.accounts",
+    "apps.sms",
     "apps.core",
     "apps.people",
     "apps.curriculum",

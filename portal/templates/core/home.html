@@ -67,10 +67,10 @@
 </div>
 
 {# ─────────── وبینارها: کروسل شیشه‌ای پرده‌ای ─────────── #}
-<section class="band band--dark section" aria-labelledby="web-title">
+<section class="band band--plain section" aria-labelledby="web-title">
   <div class="wrap">
     <div class="section__head"><h2 class="section__title" id="web-title">وبینارهای پیش‌رو</h2>
-      <p class="section__sub" style="color:#9fbac6">در حال برگزاری و برنامه‌ریزی‌شده</p></div>
+      <p class="section__sub">در حال برگزاری و برنامه‌ریزی‌شده</p></div>
     {% if upcoming_webinars %}
     <div class="cf" data-coverflow data-interval="6500" role="region" aria-roledescription="کروسل" aria-label="وبینارهای پیش‌رو" tabindex="0">
       <div class="cf__stage" data-stage>
@@ -104,7 +104,7 @@
       </div>
     </div>
     {% else %}<p class="empty">وبینار پیش‌رویی اعلام نشده است.</p>{% endif %}
-    <p class="section__foot"><a class="btn btn--light" href="{% url 'webinars:list' %}">همهٔ وبینارها</a></p>
+    <p class="section__foot"><a class="btn btn--line" href="{% url 'webinars:list' %}">همهٔ وبینارها</a></p>
   </div>
 </section>
 

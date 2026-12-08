@@ -72,6 +72,8 @@ class RoleAwareModelForm(forms.ModelForm):
     def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
+        self._new_course_spec = None
+        self._add_manual_entry_fields()
         admin = is_admin(user)
         if not admin:
             for name in ADMIN_ONLY_FIELDS:
@@ -95,6 +97,162 @@ class RoleAwareModelForm(forms.ModelForm):
                 field.input_formats = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"]
             elif isinstance(field, forms.DateField):
                 field.widget = JalaliDateInput()
+
+    # ───────── ورود دستی (بدون نیاز به ثبت قبلی توسط مدیر): نویسنده، برچسب، درس ─────────
+    def _insert_after(self, anchor, *names):
+        """فیلدهای تازه را درست زیر فیلد مرجع می‌چیند (نه ته فرم)."""
+        order = [n for n in self.fields if n not in names]
+        i = order.index(anchor) + 1 if anchor in order else len(order)
+        self.order_fields(order[:i] + list(names) + order[i:])
+
+    def _add_manual_entry_fields(self):
+        from apps.curriculum.models import Course, Stage
+
+        if "author" in self.fields:
+            self.fields["author"].empty_label = "— انتخاب از فهرست —"
+            self.fields["author_new"] = forms.CharField(
+                label="یا نویسندهٔ جدید", required=False, max_length=200,
+                help_text="اگر در فهرست نیست، نام و نام خانوادگی را اینجا بنویسید (مثلاً: علی رضایی). "
+                          "اگر پر شود، جایگزین انتخاب بالا می‌شود.",
+            )
+            self._insert_after("author", "author_new")
+        if "tags" in self.fields:
+            self.fields["tags_new"] = forms.CharField(
+                label="برچسب‌های جدید", required=False, max_length=300,
+                help_text="با ویرگول (، یا ,) از هم جدا کنید؛ برچسب تکراری ساخته نمی‌شود.",
+            )
+            self._insert_after("tags", "tags_new")
+
+        course_field = self.fields.get("course")
+        many_field = self.fields.get("courses")
+        is_course_fk = course_field is not None and getattr(course_field, "queryset", None) is not None \
+            and course_field.queryset.model is Course
+        is_course_m2m = many_field is not None and getattr(many_field, "queryset", None) is not None \
+            and many_field.queryset.model is Course
+        self._course_fk = is_course_fk
+        self._course_m2m = is_course_m2m
+        if is_course_fk or is_course_m2m:
+            anchor = "course" if is_course_fk else "courses"
+            self._course_was_required = bool(is_course_fk and course_field.required)
+            if is_course_fk:
+                course_field.required = False  # «یا درس جدید» جای انتخاب را می‌گیرد؛ الزام در clean() بررسی می‌شود
+                course_field.empty_label = "— انتخاب از فهرست —"
+            new_fields = ["course_new"]
+            self.fields["course_new"] = forms.CharField(
+                label="یا درس جدید", required=False, max_length=150,
+                help_text="اگر درس در فهرست نیست، نامش را اینجا بنویسید؛ در مقطعِ مربوط ساخته می‌شود. "
+                          "اگر پر شود، جایگزین انتخاب بالا می‌شود.",
+            )
+            if "stage" not in self.fields:  # فرم گروه خودش «مقطع» دارد
+                self.fields["course_new_stage"] = forms.ModelChoiceField(
+                    Stage.objects.filter(is_active=True).order_by("order", "name"), required=False,
+                    label="مقطعِ درس جدید", empty_label="— همان مقطعِ پایه/مقطع انتخاب‌شده —",
+                    help_text="اگر بالا پایه یا (فقط یک) مقطع را انتخاب کرده‌اید، نیازی به انتخاب نیست.",
+                )
+                new_fields.append("course_new_stage")
+            self._insert_after(anchor, *new_fields)
+
+    def clean(self):
+        cleaned = super().clean()
+        # نویسنده: نام تایپ‌شده باید «نام و نام‌خانوادگی» باشد
+        if "author_new" in self.fields:
+            from apps.people.services import NAME_MAX, split_full_name
+
+            raw = cleaned.get("author_new")
+            if raw:
+                parts = split_full_name(raw)
+                if not parts:
+                    self.add_error("author_new", "نام و نام خانوادگی را با یک فاصله بنویسید (مثلاً: علی رضایی).")
+                elif len(parts[0]) > NAME_MAX or len(parts[1]) > NAME_MAX:
+                    self.add_error("author_new", "نام بیش از حد طولانی است.")
+        # درس دستی
+        if getattr(self, "_course_fk", False) or getattr(self, "_course_m2m", False):
+            self._clean_manual_course(cleaned)
+        return cleaned
+
+    def _clean_manual_course(self, cleaned):
+        from apps.curriculum.models import Stage
+
+        from .utils import normalize_fa
+
+        name = " ".join(normalize_fa(cleaned.get("course_new")).split())
+        if not name:
+            if self._course_fk and self._course_was_required and not cleaned.get("course") \
+                    and "course" not in self.errors:
+                self.add_error("course", "یک درس انتخاب کنید؛ اگر در فهرست نیست، نام درس جدید را بنویسید.")
+            return
+        stage = cleaned.get("course_new_stage")
+        if stage is None and isinstance(cleaned.get("stage"), Stage):  # فرم گروه
+            stage = cleaned["stage"]
+        if stage is None and cleaned.get("grade") is not None:
+            stage = cleaned["grade"].stage
+        if stage is None and self._course_m2m:
+            picked = cleaned.get("stages")
+            if picked is not None and len(picked) == 1:
+                stage = picked[0]
+        if stage is None:
+            self.add_error("course_new_stage" if "course_new_stage" in self.fields else "course_new",
+                           "مقطعِ این درس را مشخص کنید (پایه یا مقطع را انتخاب کنید).")
+            return
+        grade = cleaned.get("grade")
+        if grade is not None and grade.stage_id != stage.pk:
+            self.add_error("course_new_stage" if "course_new_stage" in self.fields else "course_new",
+                           "مقطع درس جدید با پایهٔ انتخاب‌شده نمی‌خواند.")
+            return
+        # فصل/مبحثِ انتخاب‌شده باید به همین درس تعلق داشته باشد (درس تازه فصل ندارد)
+        from apps.curriculum.models import Course
+
+        target = Course.objects.filter(stage=stage, name=name).first()
+        chapter, topic = cleaned.get("chapter"), cleaned.get("topic")
+        if (chapter is not None and (target is None or chapter.course_id != target.pk)) or (
+            topic is not None and (target is None or topic.chapter.course_id != target.pk)
+        ):
+            self.add_error("chapter" if chapter is not None else "topic",
+                           "فصل/مبحث انتخاب‌شده به درس جدید تعلق ندارد؛ آن را خالی بگذارید.")
+            return
+        self._new_course_spec = (name, stage)
+
+    def _make_manual_course(self):
+        """درس تایپ‌شده را می‌سازد (یا اگر در همان مقطع هست، همان را برمی‌گرداند)."""
+        from django.db.models import Max
+
+        from apps.curriculum.models import Course
+
+        name, stage = self._new_course_spec
+        course = Course.objects.filter(stage=stage, name=name).first()
+        if course is None:
+            top = Course.objects.filter(stage=stage).aggregate(m=Max("order"))["m"]
+            course = Course.objects.create(stage=stage, name=name, order=(top + 1) if top is not None else 0)
+        return course
+
+    def save(self, commit=True):
+        if not self.errors:  # فقط وقتی فرم معتبر است چیزی در دیتابیس ساخته شود
+            if self.cleaned_data.get("author_new"):
+                from apps.people.services import get_or_create_person, split_full_name
+
+                self.instance.author = get_or_create_person(*split_full_name(self.cleaned_data["author_new"]))
+            if self._new_course_spec and getattr(self, "_course_fk", False):
+                self.instance.course = self._make_manual_course()
+        return super().save(commit)
+
+    def _save_m2m(self):
+        super()._save_m2m()
+        if "tags_new" in self.fields and self.cleaned_data.get("tags_new"):
+            import re
+
+            from .models import Tag
+            from .utils import normalize_fa
+
+            seen = set()
+            for raw in re.split(r"[,،\n]", self.cleaned_data["tags_new"]):
+                name = " ".join(normalize_fa(raw).split())[:60]
+                if not name or name in seen:
+                    continue
+                seen.add(name)
+                tag = Tag.objects.filter(name=name).first() or Tag.objects.create(name=name)
+                self.instance.tags.add(tag)
+        if self._new_course_spec and getattr(self, "_course_m2m", False):
+            self.instance.courses.add(self._make_manual_course())
 
     def clean_slug(self):
         slug = self.cleaned_data.get("slug")

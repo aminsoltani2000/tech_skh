@@ -27,7 +27,7 @@
 
       {% for b in formset_blocks %}
       <section class="panel" data-formset="{{ b.name }}">
-        <div class="panel__head"><h2>{{ b.title }}</h2><small class="muted">فایل، تصویر، فیلم یا لینک اضافه کنید</small></div>
+        <div class="panel__head"><h2>{{ b.title }}</h2>{% if b.hint %}<small class="muted">{{ b.hint }}</small>{% endif %}</div>
         {{ b.fs.management_form }}
         {% if b.fs.non_form_errors %}<div class="alert alert--error"><span>{{ b.fs.non_form_errors }}</span></div>{% endif %}
         <div class="fs-rows" data-formset-rows>
@@ -41,7 +41,7 @@
           {% endfor %}
         </div>
         <template><div class="fs-row">{{ b.fs.empty_form.as_div }}</div></template>
-        <button type="button" class="btn btn--ghost btn--sm" data-formset-add hidden><svg class="ico"><use href="#d-plus"/></svg>افزودن ردیف</button>
+        <button type="button" class="btn btn--ghost btn--sm" data-formset-add hidden><svg class="ico"><use href="#d-plus"/></svg>{{ b.add_label|default:"افزودن ردیف" }}</button>
       </section>
       {% endfor %}
     </div>

@@ -15,7 +15,7 @@ html.jp-lock{overflow:hidden}
 .jp-dialog{width:min(440px,100%);background:var(--surface,#fff);border-radius:var(--r,0);box-shadow:var(--shadow-hover,0 0 24px rgba(20,40,60,.15));padding:1rem 1rem 1.1rem}
 .jp-head{text-align:center;margin-bottom:.6rem}
 .jp-title{display:block;font-size:.95rem;color:var(--ink-2,#4a5866)}
-.jp-preview{margin-top:.2rem;font-size:1.1rem;font-weight:700;color:var(--primary-dark,#0a4f66);min-height:1.7rem}
+.jp-preview{margin-top:.2rem;font-size:1.1rem;font-weight:700;color:var(--primary-text,#1479a0);min-height:1.7rem}
 
 .jp-wheels{display:flex;gap:.25rem;align-items:flex-start;justify-content:center;direction:rtl}
 .jp-time{display:flex;align-items:center;direction:ltr;gap:.1rem;margin-inline-start:.6rem;padding-inline-start:.6rem;border-inline-start:1px solid var(--line,#e3e8ee)}

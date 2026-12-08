@@ -2,6 +2,8 @@ from django.urls import path, re_path
 
 from apps.curriculum import dashboard_views as cv
 
+from apps.sms import dashboard_views as sms_dv
+
 from . import basedata as bd
 from . import views, views_extra
 from .registry import REGISTRY
@@ -16,6 +18,7 @@ urlpatterns = [
     path("users/", views.UserListView.as_view(), name="users_list"),
     path("users/create/", views.UserFormView.as_view(), name="users_create"),
     path("users/<int:pk>/edit/", views.UserFormView.as_view(), name="users_edit"),
+    path("sms/", sms_dv.SmsSettingsView.as_view(), name="sms_settings"),
     path("password/", views.PasswordChangeView.as_view(), name="password"),
     path("contact-messages/", views.ContactListView.as_view(), name="contact_list"),
     path("contact-messages/<int:pk>/", views.ContactDetailView.as_view(), name="contact_detail"),

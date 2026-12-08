@@ -8,7 +8,7 @@
   <link rel="icon" href="{% static SITE.assets.favicon %}" type="image/svg+xml">
   <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
-  <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=2">
+  <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=4">
   <script>document.documentElement.classList.add("js")</script>
   {% block head_extra %}{% endblock %}
 </head>
@@ -37,6 +37,7 @@
       <a href="{% url 'dashboard:data_home' %}"{% if u|slice:':5' == 'data_' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-star"/></svg>تنظیمات سایت<small class="side__hint">بنر، افراد، دسته‌ها</small></a>
       <a href="{% url 'dashboard:curriculum_home' %}"{% if u|slice:':10' == 'curriculum' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-grid"/></svg>ساختار آموزشی</a>
       <a href="{% url 'dashboard:contact_list' %}"{% if u|slice:':7' == 'contact' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-mail"/></svg>پیام‌های تماس{% if unread_messages %}<b class="pill">{{ unread_messages|fa_num }}</b>{% endif %}</a>
+      <a href="{% url 'dashboard:sms_settings' %}"{% if u == 'sms_settings' %} class="is-active" aria-current="page"{% endif %}><svg class="ico"><use href="#d-mail"/></svg>پیامک (sms.ir)<small class="side__hint">ورود با کد، اعتبار</small></a>
       <a href="{% url 'dashboard:users_list' %}"{% if u|slice:':5' == 'users' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-users"/></svg>کاربران</a>
       <a href="{% url 'dashboard:trash' %}"{% if u == 'trash' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-trash"/></svg>سطل زباله{% if trash_count %}<b class="pill pill--muted">{{ trash_count|fa_num }}</b>{% endif %}</a>
       <a href="{{ django_admin_url }}" target="_blank" rel="noopener"><svg class="ico"><use href="#d-shield"/></svg>پنل پیشرفته<small class="side__hint">Django Admin</small></a>

@@ -13,6 +13,13 @@ from apps.news.models import NewsCategory
 from apps.organizations.models import Organization, OrganizationKind
 
 STAGES = {
+    "ابتدایی": {
+        "grades": ["اول", "دوم", "سوم", "چهارم", "پنجم", "ششم"],
+        "courses": [
+            "فارسی", "ریاضی", "علوم تجربی", "مطالعات اجتماعی", "هدیه‌های آسمانی", "قرآن", "هنر", "کار و فناوری",
+            "تربیت بدنی",
+        ],
+    },
     "متوسطه اول": {
         "grades": ["هفتم", "هشتم", "نهم"],
         "courses": [
@@ -28,7 +35,7 @@ STAGES = {
             "فلسفه و منطق", "فیزیک", "معارف اسلامی",
         ],
     },
-    "فنی‌وحرفه‌ای و کاردانش": {
+    "هنرستان": {
         "grades": ["دهم", "یازدهم", "دوازدهم"],
         "courses": [
             "تربیت بدنی", "هنرهای تجسمی", "الکتروتکنیک", "الکترونیک", "امور باغی و زراعی", "امور دامی",
@@ -38,7 +45,10 @@ STAGES = {
     },
 }
 # اسلاگ‌های انگلیسی معنادار (استاندارد URL پروژه)؛ هر چیز غایب از این جدول‌ها آوانگاری می‌شود.
-STAGE_SLUGS = {"متوسطه اول": "junior-high", "متوسطه دوم": "senior-high", "فنی‌وحرفه‌ای و کاردانش": "technical-vocational"}
+# اسلاگ «هنرستان» عمداً همان technical-vocational مانده تا آدرس‌ها و لینک‌های قبلی نشکنند.
+STAGE_SLUGS = {
+    "ابتدایی": "primary", "متوسطه اول": "junior-high", "متوسطه دوم": "senior-high", "هنرستان": "technical-vocational",
+}
 COURSE_SLUGS = {
     "ادبیات فارسی": "persian-literature", "آمادگی دفاعی": "defense-readiness", "درس‌پژوهی": "lesson-study",
     "ریاضی": "mathematics", "زبان انگلیسی": "english", "سنجش": "assessment", "عربی": "arabic", "علوم تجربی": "science",
@@ -52,8 +62,11 @@ COURSE_SLUGS = {
     "تأسیسات مکانیکی": "mechanical-installations", "تغذیه و سفر": "nutrition-and-hospitality", "حسابداری": "accounting",
     "شایستگی‌های غیرفنی": "non-technical-skills", "صنایع دستی": "handicrafts", "هنرهای نمایشی": "performing-arts",
     "کامپیوتر": "computer", "گرافیک": "graphic-design",
+    "فارسی": "persian", "هدیه‌های آسمانی": "heavenly-gifts", "هنر": "art",
 }
-GRADE_SLUGS = {"هفتم": "grade-7", "هشتم": "grade-8", "نهم": "grade-9", "دهم": "grade-10", "یازدهم": "grade-11", "دوازدهم": "grade-12"}
+GRADE_SLUGS = {
+    "اول": "grade-1", "دوم": "grade-2", "سوم": "grade-3", "چهارم": "grade-4", "پنجم": "grade-5", "ششم": "grade-6",
+    "هفتم": "grade-7", "هشتم": "grade-8", "نهم": "grade-9", "دهم": "grade-10", "یازدهم": "grade-11", "دوازدهم": "grade-12"}
 FIELD_SLUGS = ["math-physics", "experimental-sciences", "islamic-studies", "humanities", "technical-branch", "vocational-branch"]
 ORG_SLUGS = {
     "شیمی": "chemistry", "مکانیک خودرو": "auto-mechanics", "هنرهای نمایشی": "performing-arts",

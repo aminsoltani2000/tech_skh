@@ -1,0 +1,25 @@
+{% extends "accounts/sms_base.html" %}
+{% load dash_tags %}
+{% block title %}کد تأیید{% endblock %}
+{% block body %}
+<h1>کد تأیید را وارد کنید</h1>
+<p class="auth__note">اگر این شماره در سامانه ثبت باشد، کد {{ code_length|fa_num }} رقمی برای <b dir="ltr">{{ masked }}</b> پیامک شده و تا {{ ttl_minutes|fa_num }} دقیقه معتبر است.</p>
+{% if notice %}<div class="alert alert--{{ notice.0 }}" role="status"><span>{{ notice.1 }}</span></div>{% endif %}
+{% if form.non_field_errors %}<div class="alert alert--error" role="alert"><svg class="ico"><use href="#d-alert"/></svg><span>{{ form.non_field_errors }}</span></div>{% endif %}
+<form method="post" novalidate data-otp-form data-length="{{ code_length }}"{% if form.errors %} data-error="1"{% endif %}>{% csrf_token %}
+  <div class="fld{% if form.code.errors %} has-error{% endif %}">
+    <label for="{{ form.code.id_for_label }}">کد تأیید</label>
+    <input class="code-input" type="text" name="{{ form.code.html_name }}" id="{{ form.code.id_for_label }}" inputmode="numeric" autocomplete="one-time-code" maxlength="12" autofocus required dir="ltr" data-otp-single>
+    <div class="otp" data-otp dir="ltr" hidden></div>
+    {% for e in form.code.errors %}<small class="err">{{ e }}</small>{% endfor %}
+  </div>
+  <button class="btn btn--primary" type="submit"><svg class="ico"><use href="#d-shield"/></svg>ورود</button>
+</form>
+<form method="post" action="{% url 'accounts:sms_resend' %}" class="resend" data-resend data-remaining="{{ remaining }}">{% csrf_token %}
+  <button class="btn btn--ghost btn--sm" type="submit" data-resend-btn{% if remaining %} disabled{% endif %}>ارسال مجدد کد<span data-resend-timer>{% if remaining %} ({{ remaining|fa_num }} ثانیه){% endif %}</span></button>
+</form>
+<div class="auth__links">
+  <a href="{% url 'accounts:sms_login' %}">‹ شمارهٔ دیگر</a>
+  <a href="{% url 'accounts:login' %}">ورود با گذرواژه</a>
+</div>
+{% endblock %}

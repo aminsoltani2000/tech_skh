@@ -18,6 +18,13 @@ class SiteLoginView(LoginView):
     template_name = "accounts/login.html"
     redirect_authenticated_user = True
 
+    def get_context_data(self, **kwargs):
+        from apps.sms.services import sms_login_enabled
+
+        ctx = super().get_context_data(**kwargs)
+        ctx["sms_login_enabled"] = sms_login_enabled()
+        return ctx
+
     def get_default_redirect_url(self):
         user = self.request.user
         if user.is_authenticated and getattr(user, "has_dashboard_access", False):

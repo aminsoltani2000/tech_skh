@@ -316,3 +316,20 @@ form.is-locked .savebar .btn{opacity:.55;pointer-events:none}
 .confirm .choice .btn{align-self:flex-start}
 .btn--danger-ghost{color:var(--danger)!important;border-color:var(--danger)!important;background:transparent!important}
 .btn--danger-ghost:hover{background:#fbe5e3!important}
+
+/* ورود با پیامک و صفحهٔ تنظیمات پیامک */
+.auth__alt{margin:14px 0 0;text-align:center;font-size:.92rem}
+.auth__note{font-size:.85rem;color:var(--ink-2,#51606e);margin:0 0 14px}
+.dash-body input.code-input{text-align:center;letter-spacing:.5em;font-size:1.4rem;font-weight:800;direction:ltr}
+.sms-status{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.sms-credit{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sms-credit b{font-size:1.6rem}
+.inline-form{display:inline}
+
+/* خانه‌های جداگانهٔ کد پیامکی */
+.otp{display:flex;gap:8px;justify-content:center;direction:ltr;margin:4px 0}
+.dash-body .otp input.otp__box{flex:1 1 0;min-width:0;max-width:54px;width:auto;height:54px;padding:0;text-align:center;font-size:1.5rem;font-weight:800;direction:ltr}
+.otp--error input.otp__box{border-color:#c0392b}
+.resend{margin-top:14px;text-align:center}
+.resend .btn[disabled]{opacity:.55;cursor:not-allowed}
+.alert--info{background:#e4f0f7;color:#0a4f66}

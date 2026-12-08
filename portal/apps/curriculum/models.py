@@ -11,7 +11,7 @@ from apps.core.models import SluggedModel
 
 
 class Stage(SluggedModel):
-    """مقطع: متوسطه اول، متوسطه دوم، فنی‌وحرفه‌ای و کاردانش."""
+    """مقطع: ابتدایی، متوسطه اول، متوسطه دوم، هنرستان."""
 
     slug_source = "name"
     name = models.CharField("نام مقطع", max_length=100, unique=True)

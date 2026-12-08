@@ -96,6 +96,12 @@ class DashboardHomeView(DashboardAccessMixin, TemplateView):
                        system=stats.live_stats(),
                        attention=cache.get_or_set("dash:attention", lambda: stats.attention_items(user), 60),
                        activity_feed=stats.recent_activity(8))
+            from apps.sms.models import SmsSettings
+            from apps.sms.services import credit_info
+
+            sms_cfg = SmsSettings.load()
+            if sms_cfg.effective_api_key:
+                ctx["sms_credit"] = credit_info(sms_cfg, timeout=3)  # کش ۶۰ ثانیه؛ خطا ۳۰ ثانیه
         else:
             ctx["top_content"] = stats.top_content(user, 5)
         return ctx
@@ -329,9 +335,20 @@ class ModuleFormView(ModuleMixin, TemplateView):
     SIDE_GROUPS = (
         ("انتشار", ("status", "visibility", "published_at", "is_pinned", "is_featured")),
         ("تصویر شاخص", ("cover_image", "cover_alt")),
-        ("دسته‌بندی و ارتباط‌ها", ("category", "priority", "author", "tags", "stages", "organizations", "groups")),
+        ("دسته‌بندی و ارتباط‌ها", ("category", "priority", "author", "author_new", "tags", "tags_new", "stages",
+                                    "organizations", "groups")),
         ("نشانی و سئو", ("slug", "meta_title", "meta_description")),
     )
+
+    # راهنما و برچسب دکمهٔ «افزودن» هر بخشِ ردیفی (بخش‌های بدون تعریف: بدون راهنما)
+    FORMSET_TEXTS = {
+        "attachments": {"hint": "فایل، تصویر، فیلم یا لینک اضافه کنید", "add_label": "افزودن ردیف"},
+        "options": {"hint": "گزینهٔ درست را تیک بزنید", "add_label": "افزودن گزینه"},
+        "participants": {
+            "hint": "از فهرست انتخاب کنید یا نام و نام خانوادگیِ فرد جدید را بنویسید",
+            "add_label": "افزودن مدرس / مجری",
+        },
+    }
 
     def layout(self, form):
         placed = {n for _t, names in self.SIDE_GROUPS for n in names}
@@ -348,7 +365,11 @@ class ModuleFormView(ModuleMixin, TemplateView):
         for fs in formsets.values():
             media += fs.media  # جاوااسکریپت/CSS ویجت‌ها (ویرایشگر، انتخابگر تاریخ) یک‌بار و بدون تکرار
         main, side = self.layout(form)
-        blocks = [{"name": n, "fs": fs, "title": fs.model._meta.verbose_name_plural} for n, fs in formsets.items()]
+        blocks = [
+            {"name": n, "fs": fs, "title": fs.model._meta.verbose_name_plural,
+             **self.FORMSET_TEXTS.get(n, {"hint": "", "add_label": "افزودن ردیف"})}
+            for n, fs in formsets.items()
+        ]
         ctx = self.get_context_data(
             form=form, formsets=formsets, formset_blocks=blocks, main_fields=main, side_groups=side,
             obj=self.obj, is_new=self.is_new, media=media,

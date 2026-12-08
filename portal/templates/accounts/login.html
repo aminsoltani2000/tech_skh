@@ -35,6 +35,7 @@
       <input type="hidden" name="next" value="{{ next }}">
       <button class="btn btn--primary" type="submit"><svg class="ico"><use href="#d-shield"/></svg>ورود</button>
     </form>
+    {% if sms_login_enabled %}<p class="auth__alt"><a href="{% url 'accounts:sms_login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">ورود با کد پیامکی ‹</a></p>{% endif %}
     <div class="auth__links">
       <a href="{% url 'core:home' %}">‹ بازگشت به سایت</a>
       {% if SITE.features.user_registration %}<a href="{% url 'accounts:register' %}">ثبت‌نام</a>{% endif %}
