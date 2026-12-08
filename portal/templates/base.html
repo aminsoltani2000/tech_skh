@@ -25,6 +25,7 @@
 <body class="{% block body_class %}{% endblock %}">
 {% include "core/_icons.html" %}
 <a class="skip" href="#content">پرش به محتوای اصلی</a>
+{% if is_preview %}<div class="preview-bar" role="status"><b>پیش‌نمایش</b> — این صفحه هنوز برای بازدیدکنندگان منتشر نشده و فقط شما آن را می‌بینید.{% if preview_back %} <a href="{{ preview_back }}">بازگشت به ویرایش ‹</a>{% endif %}</div>{% endif %}
 
 {% block topbar %}<div class="topbar"><div class="wrap">
   <span>{% jtoday %}</span>

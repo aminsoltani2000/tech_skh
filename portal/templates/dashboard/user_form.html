@@ -3,15 +3,23 @@
 {% block content %}
 <div class="page-head"><div>
   <p class="crumbs"><a href="{% url 'dashboard:users_list' %}">کاربران</a> ‹ {% if is_new %}جدید{% else %}ویرایش{% endif %}</p>
-  <h1>{% if is_new %}کاربر جدید{% else %}ویرایش «{{ edited }}»{% endif %}</h1></div></div>
+  <h1>{% if is_new %}کاربر جدید{% else %}ویرایش «{{ edited }}»{% endif %}</h1></div>
+  {% if not is_new %}<div class="page-head__actions">
+    {% if edited.is_active %}<a class="btn btn--ghost btn--sm" href="{% url 'dashboard:users_link' edited.pk %}"><svg class="ico"><use href="#d-key"/></svg>لینک بازنشانی گذرواژه</a>{% endif %}
+    {% if history_url %}<a class="btn btn--ghost btn--sm" href="{{ history_url }}"><svg class="ico"><use href="#d-clock"/></svg>تاریخچه</a>{% endif %}
+    {% if not is_self %}<a class="btn btn--ghost btn--sm btn--danger-ghost" href="{% url 'dashboard:users_delete' edited.pk %}"><svg class="ico"><use href="#d-trash"/></svg>حذف</a>{% endif %}
+  </div>{% endif %}
+</div>
 <form method="post" novalidate class="editor">
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert--error" role="alert"><span>{{ form.non_field_errors }}</span></div>{% endif %}
+  {% include "dashboard/_errors.html" %}
   <div class="editor__cols">
     <div class="editor__main"><section class="panel">
       <div class="panel__head"><h2>مشخصات</h2></div>
       <div class="two-col">{% for f in form %}{% if f.name in "username first_name last_name email phone" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
-      <div class="panel__head"><h2>گذرواژه</h2></div>
+      <div class="panel__head"><h2>گذرواژه</h2>{% if is_new %}<small class="muted">یکی از دو راه را انتخاب کنید</small>{% endif %}</div>
+      {% for f in form %}{% if f.name == "invite" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}
       <div class="two-col">{% for f in form %}{% if f.name in "password1 password2" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
     </section></div>
     <aside class="editor__side"><section class="panel panel--side">
@@ -20,6 +28,6 @@
       <small class="help">مدیر: همه‌چیز · نویسنده: ثبت محتوا و ویرایش پیش‌نویس‌های خودش · سرگروه: مثل نویسنده + محتوای گروه خودش · بیننده: فقط ورود به سایت.</small>
     </section></aside>
   </div>
-  <div class="savebar"><a class="btn btn--ghost" href="{% url 'dashboard:users_list' %}">انصراف</a><span class="grow"></span><button class="btn btn--primary" type="submit">ذخیره</button></div>
+  <div class="savebar"><a class="btn btn--ghost" href="{% url 'dashboard:users_list' %}">انصراف</a><span class="grow"></span><button class="btn btn--primary" type="submit">{% if is_new %}ساخت کاربر{% else %}ذخیره{% endif %}</button></div>
 </form>
 {% endblock %}

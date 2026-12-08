@@ -1,4 +1,5 @@
 """سطل زباله، دفتر فعالیت‌ها، پاک‌سازی فایل‌های بلااستفاده و بارگذاری تصویر داخل ویرایشگر متن."""
+import csv
 import os
 import uuid
 from datetime import timedelta
@@ -10,8 +11,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
-from django.db.models import ProtectedError
-from django.http import JsonResponse
+from django.db.models import ProtectedError, Q
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils import timezone
@@ -89,12 +90,18 @@ class TrashView(AdminOnlyMixin, TemplateView):
 
 
 # ───────────────────────── دفتر فعالیت‌ها ─────────────────────────
+def _csv_safe(value):
+    """جلوگیری از اجرای فرمول در Excel (CSV Injection): سلول‌هایی که با = + - @ شروع می‌شوند."""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 class ActivityView(AdminOnlyMixin, TemplateView):
     template_name = "dashboard/activity.html"
     per_page = 50
+    export_limit = 5000
 
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
+    def filtered(self):
         g = self.request.GET
         qs = ActivityLog.objects.all()
         action = g.get("action", "")
@@ -106,16 +113,45 @@ class ActivityView(AdminOnlyMixin, TemplateView):
         module = g.get("module", "").strip()[:60]
         if module:
             qs = qs.filter(module=module)
+        object_id = g.get("object_id", "")
+        if object_id.isdigit():
+            qs = qs.filter(object_id=int(object_id))
         days = g.get("days", "")
         if days.isdigit() and int(days) in (1, 7, 30):
             qs = qs.filter(created_at__gte=timezone.now() - timedelta(days=int(days)))
         q = g.get("q", "").strip()[:100]
         if q:
-            qs = qs.filter(object_repr__icontains=q)
-        page = Paginator(qs, self.per_page).get_page(g.get("page"))
+            qs = qs.filter(Q(object_repr__icontains=q) | Q(detail__icontains=q))
+        return qs, {"action": action, "user": user, "module": module, "days": days, "q": q, "object_id": object_id}
+
+    def get(self, request, *args, **kwargs):
+        if request.GET.get("export") == "csv":
+            return self.export_csv(request)
+        return super().get(request, *args, **kwargs)
+
+    def export_csv(self, request):
+        from apps.core.jalali import format_jalali
+
+        qs, _f = self.filtered()
+        resp = HttpResponse(content_type="text/csv; charset=utf-8")
+        resp["Content-Disposition"] = 'attachment; filename="activity-log.csv"'
+        resp["Cache-Control"] = "no-store"
+        resp.write("\ufeff")  # تا Excel فارسی را درست بخواند
+        w = csv.writer(resp)
+        w.writerow(["زمان", "کاربر", "کار", "بخش", "مورد", "توضیح"])
+        for a in qs[: self.export_limit]:
+            w.writerow([_csv_safe(format_jalali(a.created_at, with_time=True)), _csv_safe(a.username), _csv_safe(a.get_action_display()),
+                        _csv_safe(a.module), _csv_safe(a.object_repr), _csv_safe(a.detail)])
+        activity.log(request.user, activity.A.CLEANUP, label="خروجی گزارش فعالیت‌ها", module="گزارش", detail="دریافت فایل CSV")
+        return resp
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        qs, f = self.filtered()
+        page = Paginator(qs, self.per_page).get_page(self.request.GET.get("page"))
         modules = list(ActivityLog.objects.exclude(module="").values_list("module", flat=True).distinct().order_by("module"))
-        ctx.update(page_obj=page, actions=ActivityLog.Action.choices, modules=modules, f_action=action, f_user=user,
-                   f_module=module, f_days=days, f_q=q)
+        ctx.update(page_obj=page, actions=ActivityLog.Action.choices, modules=modules, f_action=f["action"], f_user=f["user"],
+                   f_module=f["module"], f_days=f["days"], f_q=f["q"], f_object=f["object_id"], total=page.paginator.count)
         return ctx
 
 

@@ -5,14 +5,16 @@ from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, ProtectedError, Q
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import Resolver404, resolve, reverse
 from django.utils.decorators import method_decorator
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.encoding import force_bytes
+from django.utils.http import url_has_allowed_host_and_scheme, urlsafe_base64_encode
 from django.views import View
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
@@ -192,7 +194,23 @@ class ModuleListView(ModuleMixin, ListView):
             for f in self.module.search_fields:
                 cond |= Q(**{f"{f}__icontains": q})
             qs = qs.filter(cond)
+        creator = self.current_creator()
+        if creator:
+            qs = qs.filter(created_by_id=creator)
         return qs.order_by(self.current_sort(), "-id")
+
+    def current_creator(self):
+        """فیلتر «ثبت‌کننده» فقط برای مدیر (نویسنده‌ها همین‌طور فقط محتوای خودشان را می‌بینند)."""
+        raw = self.request.GET.get("creator", "")
+        return int(raw) if perms.is_admin(self.request.user) and raw.isdigit() else None
+
+    def creators(self):
+        if not perms.is_admin(self.request.user):
+            return []
+        from apps.accounts.models import User
+
+        ids = self.module.model._default_manager.exclude(created_by__isnull=True).order_by().values_list("created_by_id", flat=True).distinct()
+        return [(u.pk, str(u)) for u in User.objects.filter(pk__in=list(ids)[:200]).order_by("username")]
 
     def paginate_queryset(self, queryset, page_size):
         paginator = self.get_paginator(queryset, page_size)
@@ -209,6 +227,7 @@ class ModuleListView(ModuleMixin, ListView):
             rows.append({
                 "obj": o, "can_edit": perms.can_edit(user, self.module, o), "can_delete": perms.can_delete(user, self.module, o),
                 "public_url": o.get_absolute_url() if live else "",
+                "can_preview": hasattr(o, "get_absolute_url") and not live,
             })
         counts = dict(self.scoped_queryset().order_by().values_list("status").annotate(n=Count("pk", distinct=True)))
         ctx.update(
@@ -218,14 +237,18 @@ class ModuleListView(ModuleMixin, ListView):
             has_views=_model_has(model, "view_count"), has_cover=_model_has(model, "cover_image"),
             has_title=_model_has(model, "title"), has_flags=_model_has(model, "is_featured"),
             sorts=self.sort_options(), current_sort=self.current_sort(),
-            can_bulk=perms.can_change_status(user) or any(r["can_delete"] for r in rows),
+            can_bulk=perms.can_change_status(user) or any(r["can_delete"] or r["can_edit"] for r in rows),
+            creators=self.creators(), current_creator=self.current_creator(),
         )
         return ctx
 
 
 # ───────────────────────── عملیات گروهی ─────────────────────────
 class ModuleBulkView(ModuleMixin, View):
-    """انتشار/بایگانی/پیش‌نویس (فقط مدیر) و حذف گروهی (هر کس هر رکوردی که خودش مجاز به حذفش است)."""
+    """
+    انتشار/بایگانی/پیش‌نویس (فقط مدیر)، «ارسال برای تأیید» (هر کس برای موارد قابل‌ویرایشِ خودش) و
+    حذف گروهی (هر کس هر رکوردی که خودش مجاز به حذفش است). نتیجه همیشه با پیام فارسی روشن گزارش می‌شود.
+    """
 
     http_method_names = ["post"]
 
@@ -236,7 +259,7 @@ class ModuleBulkView(ModuleMixin, View):
         if not url_has_allowed_host_and_scheme(back, {request.get_host()}, require_https=request.is_secure()):
             back = reverse(f"dashboard:{self.module.url_name}_list")
         if not ids:
-            messages.warning(request, "هیچ موردی انتخاب نشده بود.")
+            messages.warning(request, "هیچ موردی انتخاب نشده بود؛ ابتدا تیک موردهای دلخواه را بزنید.")
             return redirect(back)
         objs = list(self.scoped_queryset().filter(pk__in=ids))
         done = 0
@@ -244,19 +267,41 @@ class ModuleBulkView(ModuleMixin, View):
             if not perms.can_change_status(request.user):
                 raise PermissionDenied
             for obj in objs:
+                if obj.status == ACTIONS[action]:
+                    continue
                 set_status(obj, request.user, ACTIONS[action])
                 activity.log(request.user, activity.A.STATUS, obj, module=self.module.title,
-                             detail=obj.get_status_display())
+                             detail=f"{obj.get_status_display()} (عملیات گروهی)")
                 done += 1
-            messages.success(request, f"وضعیت {done} مورد تغییر کرد.")
+            skipped = len(objs) - done
+            word = {"publish": "منتشر", "archive": "بایگانی", "draft": "به پیش‌نویس برگردانده"}[action]
+            if done:
+                messages.success(request, f"{done} مورد {word} شد." + (f" ({skipped} مورد از قبل در همین وضعیت بود.)" if skipped else ""))
+            else:
+                messages.info(request, "همهٔ موردهای انتخاب‌شده از قبل در همین وضعیت بودند؛ تغییری لازم نبود.")
+        elif action == "review":
+            for obj in objs:
+                if obj.status == PublishStatus.DRAFT and perms.can_edit(request.user, self.module, obj):
+                    set_status(obj, request.user, PublishStatus.REVIEW)
+                    activity.log(request.user, activity.A.STATUS, obj, module=self.module.title,
+                                 detail="ارسال برای تأیید (عملیات گروهی)")
+                    done += 1
+            if done:
+                messages.success(request, f"{done} مورد برای تأیید مدیر ارسال شد.")
+            else:
+                messages.warning(request, "فقط «پیش‌نویس»هایی که اجازهٔ ویرایششان را دارید به تأیید ارسال می‌شوند؛ موردی پیدا نشد.")
         elif action == "delete":
             for obj in objs:
                 if perms.can_delete(request.user, self.module, obj):
                     soft_delete(obj, request.user)
-                    activity.log(request.user, activity.A.DELETE, obj, module=self.module.title)
+                    activity.log(request.user, activity.A.DELETE, obj, module=self.module.title, detail="حذف گروهی")
                     done += 1
             stats.bump_trash()
-            messages.success(request, f"{done} مورد به سطل زباله رفت." + (" (بقیه اجازهٔ حذف نداشتند.)" if done < len(objs) else ""))
+            if done:
+                messages.success(request, f"{done} مورد به سطل زباله رفت؛ مدیر می‌تواند آن را بازیابی کند."
+                                 + (f" ({len(objs) - done} مورد اجازهٔ حذف نداشت.)" if done < len(objs) else ""))
+            else:
+                messages.error(request, "هیچ‌کدام از موردهای انتخاب‌شده را اجازهٔ حذفش ندارید.")
         else:
             raise Http404
         return redirect(back)
@@ -283,6 +328,9 @@ class ModuleFormView(ModuleMixin, TemplateView):
     def build(self, data=None, files=None):
         instance = self.obj or self.module.model()
         form = self.get_form_class()(data, files, instance=instance, user=self.request.user)
+        for name, text in self.FIELD_HELP.items():
+            if name in form.fields and not form.fields[name].help_text:
+                form.fields[name].help_text = text
         formsets = {
             name: shared(cls)(data, files, instance=instance, prefix=name) for name, cls in self.get_formset_defs()
         }
@@ -313,15 +361,20 @@ class ModuleFormView(ModuleMixin, TemplateView):
                 form.add_error(None, e)
                 valid = False
         if valid:
+            summary = "" if self.is_new else activity.changes(form, formsets.values())
             try:
                 obj = save_with_formsets(user=request.user, form=form, formsets=list(formsets.values()))
             except Exception:  # noqa: BLE001
                 logger.exception("dashboard save failed: %s", self.module.key)
-                form.add_error(None, "ذخیره‌سازی ناموفق بود. دوباره تلاش کنید؛ اگر تکرار شد به مدیر سامانه اطلاع دهید.")
+                activity.log(request.user, activity.A.ERROR, label=str(self.obj or ""), module=self.module.title,
+                             detail="ذخیره‌سازی ناموفق بود", object_id=getattr(self.obj, "pk", None))
+                form.add_error(None, "ذخیره‌سازی ناموفق بود و چیزی تغییر نکرد. دوباره تلاش کنید؛ اگر تکرار شد، "
+                                     "زمان و کاری که انجام می‌دادید را به مدیر سامانه اطلاع دهید.")
             else:
                 activity.log(request.user, activity.A.UPDATE if not self.is_new else activity.A.CREATE, obj,
-                             module=self.module.title)
-                messages.success(request, f"«{obj}» ذخیره شد.")
+                             module=self.module.title, detail=summary)
+                verb = "ایجاد و ذخیره" if self.is_new else "ذخیره"
+                messages.success(request, f"«{obj}» در «{self.module.title}» {verb} شد.")
                 if "_continue" in request.POST:
                     target = reverse(f"dashboard:{self.module.url_name}_edit", args=[obj.pk])
                 else:
@@ -340,9 +393,33 @@ class ModuleFormView(ModuleMixin, TemplateView):
         ("نشانی و سئو", ("slug", "meta_title", "meta_description")),
     )
 
+    # گروه‌هایی که پیش‌فرض بسته‌اند (تنظیمات پیشرفته)؛ اگر خطایی در آن‌ها باشد خودکار باز می‌شوند
+    COLLAPSED_GROUPS = {"نشانی و سئو"}
+
+    # راهنمای کوتاه کنار فیلدهای مهم (فقط وقتی خودِ فرم راهنمایی نگذاشته باشد)
+    FIELD_HELP = {
+        "title": "عنوانی کوتاه و گویا؛ همین عنوان در فهرست و نتایج جستجو دیده می‌شود.",
+        "subtitle": "اختیاری؛ زیر عنوان اصلی نمایش داده می‌شود.",
+        "summary": "یکی دو جمله برای کارت‌های فهرست و پیش‌نمایش در شبکه‌های اجتماعی.",
+        "status": "«پیش‌نویس» فقط برای شماست؛ برای انتشار، مدیر آن را تأیید می‌کند.",
+        "visibility": "چه کسانی می‌توانند این مورد را ببینند.",
+        "published_at": "اگر تاریخ آینده بگذارید در همان زمان خودکار نمایش داده می‌شود.",
+        "cover_image": "تصویر افقی (حداکثر ۵ مگابایت؛ jpg، png یا webp).",
+        "cover_alt": "توضیح کوتاه تصویر برای نابینایان و موتورهای جستجو.",
+        "slug": "نشانی انگلیسی صفحه (مثلاً ai-in-education). خالی بگذارید تا خودکار ساخته شود.",
+        "meta_title": "اختیاری؛ عنوان مخصوص موتورهای جستجو. خالی = همان عنوان.",
+        "meta_description": "اختیاری؛ توضیح ۱۴۰ تا ۱۶۰ حرفی برای نتایج جستجو.",
+        "is_pinned": "مورد سنجاق‌شده بالای فهرست می‌ماند.",
+        "is_featured": "در بخش «ویژه»ی صفحهٔ اصلی نمایش داده می‌شود.",
+        "category": "دسته‌ای که این مورد در آن فهرست می‌شود.",
+        "tags": "برچسب‌ها به پیدا شدن مطالب مرتبط کمک می‌کنند.",
+    }
+
     # راهنما و برچسب دکمهٔ «افزودن» هر بخشِ ردیفی (بخش‌های بدون تعریف: بدون راهنما)
+    # advanced: فیلدهایی که پیش‌فرض زیر «گزینه‌های بیشتر» جمع می‌شوند
     FORMSET_TEXTS = {
-        "attachments": {"hint": "فایل، تصویر، فیلم یا لینک اضافه کنید", "add_label": "افزودن ردیف"},
+        "attachments": {"hint": "فایل، تصویر، فیلم یا لینک اضافه کنید", "add_label": "افزودن پیوست",
+                        "advanced": "role,caption,is_primary,is_public,order"},
         "options": {"hint": "گزینهٔ درست را تیک بزنید", "add_label": "افزودن گزینه"},
         "participants": {
             "hint": "از فهرست انتخاب کنید یا نام و نام خانوادگیِ فرد جدید را بنویسید",
@@ -357,8 +434,29 @@ class ModuleFormView(ModuleMixin, TemplateView):
         for title, names in self.SIDE_GROUPS:
             fields = [form[n] for n in names if n in form.fields and not form[n].is_hidden]
             if fields:
-                side.append({"title": title, "fields": fields})
+                has_err = any(f.errors for f in fields)
+                side.append({"title": title, "fields": fields, "collapsible": title in self.COLLAPSED_GROUPS,
+                             "open": has_err or title not in self.COLLAPSED_GROUPS})
         return main, side
+
+    def error_summary(self, form, formsets):
+        """فهرست خطاها با نام فارسی فیلد، برای نمایش بالای فرم و پرش به فیلد."""
+        out = []
+        for name, errs in form.errors.items():
+            if name == "__all__":
+                continue
+            field = form.fields.get(name)
+            label = str(field.label) if field is not None and field.label else name
+            out.append({"label": label, "message": " ".join(errs), "anchor": f"id_{name}"})
+        for fname, fs in formsets.items():
+            n = sum(1 for f in fs.forms if f.errors)
+            if n:
+                title = str(fs.model._meta.verbose_name_plural)
+                out.append({"label": title, "message": f"{n} ردیف نیاز به اصلاح دارد.", "anchor": f"fs-{fname}"})
+            elif fs.non_form_errors():
+                out.append({"label": str(fs.model._meta.verbose_name_plural), "message": " ".join(fs.non_form_errors()),
+                            "anchor": f"fs-{fname}"})
+        return out
 
     def render(self, form, formsets, status=200):
         media = form.media
@@ -367,12 +465,16 @@ class ModuleFormView(ModuleMixin, TemplateView):
         main, side = self.layout(form)
         blocks = [
             {"name": n, "fs": fs, "title": fs.model._meta.verbose_name_plural,
-             **self.FORMSET_TEXTS.get(n, {"hint": "", "add_label": "افزودن ردیف"})}
+             **{"hint": "", "add_label": "افزودن ردیف", "advanced": ""}, **self.FORMSET_TEXTS.get(n, {})}
             for n, fs in formsets.items()
         ]
         ctx = self.get_context_data(
             form=form, formsets=formsets, formset_blocks=blocks, main_fields=main, side_groups=side,
             obj=self.obj, is_new=self.is_new, media=media,
+            error_list=self.error_summary(form, formsets) if (form.is_bound and status >= 400) else [],
+            can_preview=bool(self.obj is not None and hasattr(self.obj, "get_absolute_url")),
+            history_url=(reverse("dashboard:activity") + f"?module={self.module.title}&object_id={self.obj.pk}")
+            if (self.obj is not None and perms.is_admin(self.request.user)) else "",
         )
         return render(self.request, self.template_name, ctx, status=status)
 
@@ -393,6 +495,47 @@ class ModuleUpdateView(ModuleFormView):
     def check_permission(self):
         if not perms.can_edit(self.request.user, self.module, self.obj):
             raise PermissionDenied
+
+
+# ───────────────────────── پیش‌نمایش پیش از انتشار ─────────────────────────
+class _PreviewMixin:
+    """همان صفحهٔ عمومیِ مورد، بدون شرط انتشار و بدون شمارش بازدید؛ فقط برای کاربرِ دارای دسترسی به رکورد."""
+
+    record_views = False
+    preview_pk = None
+
+    def get_queryset(self):
+        from django.db.models.sql.where import WhereNode
+
+        qs = super().get_queryset()._chain()
+        qs.query.where = WhereNode()  # شرط‌های «منتشرشده/سطح دسترسی» حذف؛ select_related/prefetch حفظ می‌شود
+        return qs.filter(pk=self.preview_pk)
+
+
+class ModulePreviewView(ModuleMixin, View):
+    http_method_names = ["get"]
+
+    def get(self, request, pk):
+        obj = get_object_or_404(self.scoped_queryset(), pk=pk)
+        if not hasattr(obj, "get_absolute_url"):
+            raise Http404
+        try:
+            match = resolve(obj.get_absolute_url())
+        except Resolver404:
+            raise Http404 from None
+        base = getattr(match.func, "view_class", None)
+        from apps.core.views.public import PublicDetailView
+
+        if base is None or not issubclass(base, PublicDetailView):
+            raise Http404
+        view_cls = type("PreviewDetailView", (_PreviewMixin, base), {"preview_pk": obj.pk})
+        back = reverse(f"dashboard:{self.module.url_name}_edit", args=[obj.pk])
+        response = view_cls.as_view(extra_context={"is_preview": True, "preview_back": back})(request, **match.kwargs)
+        if hasattr(response, "render"):
+            response.render()
+        response["Cache-Control"] = "no-store, private"
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
 
 
 # ───────────────────────── حذف (سطل زباله / دائمی) ─────────────────────────
@@ -505,11 +648,22 @@ class ContactDetailView(AdminOnlyMixin, TemplateView):
             msg.internal_note = request.POST.get("internal_note", "")[:2000]
             msg.handled_by = request.user
             msg.save(update_fields=["status", "internal_note", "handled_by", "updated_at"])
-            messages.success(request, "ذخیره شد.")
+            activity.log(request.user, activity.A.STATUS, msg, module="پیام‌های تماس", label=f"پیام «{msg.full_name}»",
+                         detail=f"وضعیت: {msg.get_status_display()}")
+            messages.success(request, "وضعیت و یادداشت پیام ذخیره شد.")
+        else:
+            messages.error(request, "وضعیت انتخاب‌شده معتبر نیست.")
         return redirect(reverse("dashboard:contact_detail", args=[msg.pk]))
 
 
 # ───────────────────────── کاربران (فقط مدیر) ─────────────────────────
+def make_access_link(request, user):
+    """لینک یک‌بارمصرفِ تعیین گذرواژه (دعوت کاربر جدید یا بازیابی). ذخیره نمی‌شود؛ با تغییر گذرواژه یا ورود بی‌اعتبار می‌شود."""
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    token = default_token_generator.make_token(user)
+    return request.build_absolute_uri(reverse("accounts:password_reset_confirm", args=[uid, token]))
+
+
 class UserListView(AdminOnlyMixin, ListView):
     template_name = "dashboard/users_list.html"
     context_object_name = "users"
@@ -526,9 +680,15 @@ class UserListView(AdminOnlyMixin, ListView):
         role = self.request.GET.get("role", "")
         if role in Role.values:
             qs = qs.filter(role=role)
+        state = self.request.GET.get("state", "")
+        if state == "active":
+            qs = qs.filter(is_active=True)
+        elif state == "inactive":
+            qs = qs.filter(is_active=False)
         q = self.request.GET.get("q", "").strip()[:100]
         if q:
-            qs = qs.filter(Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(email__icontains=q))
+            qs = qs.filter(Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q)
+                           | Q(email__icontains=q) | Q(phone__icontains=q))
         return qs.order_by("-is_active", "role", "username")
 
     def paginate_queryset(self, queryset, page_size):
@@ -537,11 +697,20 @@ class UserListView(AdminOnlyMixin, ListView):
         return paginator, page, page.object_list, page.has_other_pages()
 
     def get_context_data(self, **kwargs):
-        from apps.accounts.models import Role
+        from apps.accounts.models import Role, User
 
         ctx = super().get_context_data(**kwargs)
-        ctx.update(roles=Role.choices, current_role=self.request.GET.get("role", ""), q=self.request.GET.get("q", ""))
+        counts = dict(User.objects.order_by().values_list("role").annotate(n=Count("pk")))
+        ctx.update(roles=Role.choices, current_role=self.request.GET.get("role", ""), q=self.request.GET.get("q", ""),
+                   current_state=self.request.GET.get("state", ""), role_counts=counts, total_users=sum(counts.values()))
         return ctx
+
+
+def _active_admin_count(exclude_pk=None):
+    from apps.accounts.models import Role, User
+
+    qs = User.objects.filter(role=Role.ADMIN, is_active=True)
+    return qs.exclude(pk=exclude_pk).count() if exclude_pk else qs.count()
 
 
 class UserFormView(AdminOnlyMixin, TemplateView):
@@ -554,7 +723,13 @@ class UserFormView(AdminOnlyMixin, TemplateView):
         return get_object_or_404(User, pk=pk) if pk else None
 
     def render(self, form, user, status=200):
-        ctx = self.get_context_data(form=form, edited=user, is_new=user is None)
+        ctx = self.get_context_data(form=form, edited=user, is_new=user is None, is_self=bool(user and user.pk == self.request.user.pk))
+        ctx["error_list"] = [
+            {"label": str(form.fields[n].label), "message": " ".join(e), "anchor": f"id_{n}"}
+            for n, e in form.errors.items() if n in form.fields
+        ] if form.is_bound else []
+        if user is not None:
+            ctx["history_url"] = reverse("dashboard:activity") + f"?module=کاربران&object_id={user.pk}"
         return render(self.request, self.template_name, ctx, status=status)
 
     def get(self, request, *args, **kwargs):
@@ -566,13 +741,160 @@ class UserFormView(AdminOnlyMixin, TemplateView):
         form = UserForm(request.POST, instance=user, acting_user=request.user)
         if form.is_valid():
             was_new = user is None
-            saved = form.save()
-            activity.log(request.user, activity.A.CREATE if was_new else activity.A.UPDATE, saved, module="کاربران")
+            summary = "" if was_new else activity.changes(form)
+            invite = bool(form.cleaned_data.get("invite"))
+            try:
+                saved = form.save()
+            except Exception:  # noqa: BLE001
+                logger.exception("user save failed")
+                activity.log(request.user, activity.A.ERROR, label=str(user or form.cleaned_data.get("username", "")),
+                             module="کاربران", detail="ذخیرهٔ کاربر ناموفق بود")
+                form.add_error(None, "ذخیرهٔ کاربر ناموفق بود و چیزی تغییر نکرد. دوباره تلاش کنید.")
+                return self.render(form, user, status=400)
+            detail = ("نقش: " + saved.get_role_display()) if was_new else summary
+            if was_new and invite:
+                detail += " · با لینک دعوت"
+            activity.log(request.user, activity.A.CREATE if was_new else activity.A.UPDATE, saved, module="کاربران", detail=detail)
             if saved.pk == request.user.pk and form.cleaned_data.get("password1"):
                 update_session_auth_hash(request, saved)  # با تغییر گذرواژهٔ خودتان از سامانه بیرون نمی‌افتید
-            messages.success(request, f"کاربر «{saved}» ذخیره شد.")
+            messages.success(request, f"کاربر «{saved}» {'ایجاد و ذخیره' if was_new else 'ذخیره'} شد.")
+            if invite:
+                return redirect(reverse("dashboard:users_link", args=[saved.pk]) + "?invite=1")
             return redirect(reverse("dashboard:users_list"))
         return self.render(form, user, status=400)
+
+
+class UserLinkView(AdminOnlyMixin, TemplateView):
+    """
+    ساخت لینک تعیین گذرواژه برای یک کاربر (دعوت کاربر جدید یا بازیابی گذرواژهٔ فراموش‌شده).
+    لینک فقط همین یک بار نشان داده و هیچ‌جا ذخیره نمی‌شود؛ مدیر آن را از هر راهی برای کاربر می‌فرستد.
+    GET فقط صفحهٔ تأیید است؛ ساخت لینک (POST) ثبت می‌شود.
+    """
+
+    template_name = "dashboard/user_link.html"
+
+    def get_user(self):
+        from apps.accounts.models import User
+
+        return get_object_or_404(User, pk=self.kwargs["pk"])
+
+    def get(self, request, *args, **kwargs):
+        user = self.get_user()
+        if request.GET.get("invite"):  # بلافاصله بعد از ساخت کاربرِ «دعوتی»: خودکار لینک را بساز
+            return self.make(request, user, invite=True)
+        return render(request, self.template_name, self.get_context_data(edited=user, link=""))
+
+    def post(self, request, *args, **kwargs):
+        return self.make(request, self.get_user(), invite=False)
+
+    def make(self, request, user, invite):
+        from django.conf import settings
+
+        if not user.is_active:
+            messages.error(request, "حساب این کاربر غیرفعال است؛ ابتدا آن را فعال کنید تا بتواند گذرواژه بگذارد.")
+            return redirect(reverse("dashboard:users_edit", args=[user.pk]))
+        link = make_access_link(request, user)
+        activity.log(request.user, activity.A.PASSWORD, user, module="کاربران",
+                     detail="لینک دعوت ساخته شد" if invite else "لینک بازنشانی گذرواژه ساخته شد")
+        days = max(1, getattr(settings, "PASSWORD_RESET_TIMEOUT", 259200) // 86400)
+        resp = render(request, self.template_name, self.get_context_data(edited=user, link=link, invite=invite, days=days))
+        resp["Cache-Control"] = "no-store, private"
+        return resp
+
+
+class UserDeleteView(AdminOnlyMixin, TemplateView):
+    """
+    حذف دائمی کاربر. محتوای او می‌ماند (نام ثبت‌کننده خالی می‌شود). مدیر خودش و آخرین مدیر فعال حذف نمی‌شوند.
+    راه امن‌تر: غیرفعال‌کردن حساب (سابقه حفظ و هر وقت خواستید فعال می‌شود).
+    """
+
+    template_name = "dashboard/user_delete.html"
+
+    def get_user(self):
+        from apps.accounts.models import User
+
+        return get_object_or_404(User, pk=self.kwargs["pk"])
+
+    def blocked_reason(self, user):
+        from apps.accounts.models import Role
+
+        if user.pk == self.request.user.pk:
+            return "حساب خودتان را نمی‌توانید حذف کنید."
+        if user.role == Role.ADMIN and user.is_active and _active_admin_count(exclude_pk=user.pk) == 0:
+            return "این آخرین مدیر فعال است و حذف نمی‌شود."
+        return ""
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        user = kwargs["edited"]
+        from apps.core.models import PublishStatus  # noqa: F401
+
+        made = 0
+        for m in REGISTRY.values():
+            if _model_has(m.model, "created_by"):
+                made += m.model._default_manager.filter(created_by=user).count()
+        ctx.update(made_count=made, blocked=self.blocked_reason(user))
+        return ctx
+
+    def get(self, request, *args, **kwargs):
+        user = self.get_user()
+        return render(request, self.template_name, self.get_context_data(edited=user))
+
+    def post(self, request, *args, **kwargs):
+        user = self.get_user()
+        reason = self.blocked_reason(user)
+        if reason:
+            messages.error(request, reason)
+            return redirect(reverse("dashboard:users_delete", args=[user.pk]))
+        label, uid = str(user), user.pk
+        try:
+            user.delete()
+        except ProtectedError:
+            messages.error(request, f"«{label}» حذف نشد چون مورد دیگری به او وابسته است. به‌جای حذف، حسابش را غیرفعال کنید.")
+            return redirect(reverse("dashboard:users_delete", args=[uid]))
+        activity.log(request.user, activity.A.PURGE, label=label, module="کاربران", object_id=uid)
+        messages.success(request, f"کاربر «{label}» برای همیشه حذف شد. محتوایی که ثبت کرده بود سر جایش مانده است.")
+        return redirect(reverse("dashboard:users_list"))
+
+
+class UserBulkView(AdminOnlyMixin, View):
+    """فعال/غیرفعال‌کردن گروهی کاربران (خودِ مدیر و آخرین مدیر فعال هرگز غیرفعال نمی‌شوند)."""
+
+    http_method_names = ["post"]
+
+    def post(self, request):
+        from apps.accounts.models import Role, User
+
+        action = request.POST.get("action", "")
+        ids = [int(i) for i in request.POST.getlist("ids") if i.isdigit()][:200]
+        back = request.POST.get("next", "")
+        if not url_has_allowed_host_and_scheme(back, {request.get_host()}, require_https=request.is_secure()):
+            back = reverse("dashboard:users_list")
+        if action not in ("activate", "deactivate"):
+            raise Http404
+        if not ids:
+            messages.warning(request, "هیچ کاربری انتخاب نشده بود.")
+            return redirect(back)
+        want = action == "activate"
+        done = skipped = 0
+        for u in User.objects.filter(pk__in=ids):
+            if u.is_active == want:
+                continue
+            if not want and (u.pk == request.user.pk or (u.role == Role.ADMIN and _active_admin_count(exclude_pk=u.pk) == 0)):
+                skipped += 1
+                continue
+            u.is_active = want
+            u.save(update_fields=["is_active"])
+            activity.log(request.user, activity.A.UPDATE, u, module="کاربران", detail="فعال شد (گروهی)" if want else "غیرفعال شد (گروهی)")
+            done += 1
+        word = "فعال" if want else "غیرفعال"
+        if done:
+            messages.success(request, f"{done} حساب {word} شد." + (f" ({skipped} حساب به دلیل محافظت از مدیر، تغییر نکرد.)" if skipped else ""))
+        elif skipped:
+            messages.error(request, "حساب خودتان و آخرین مدیر فعال را نمی‌توان غیرفعال کرد.")
+        else:
+            messages.info(request, f"همهٔ حساب‌های انتخاب‌شده از قبل {word} بودند.")
+        return redirect(back)
 
 
 @method_decorator(sensitive_post_parameters(), name="post")
@@ -589,6 +911,7 @@ class PasswordChangeView(DashboardAccessMixin, TemplateView):
         if form.is_valid():
             user = form.save()
             update_session_auth_hash(request, user)
-            messages.success(request, "گذرواژه تغییر کرد.")
+            activity.log(user, activity.A.PASSWORD, user, module="کاربران", detail="گذرواژهٔ خود را تغییر داد")
+            messages.success(request, "گذرواژهٔ شما با موفقیت تغییر کرد.")
             return redirect(reverse("dashboard:home"))
         return render(request, self.template_name, self.get_context_data(form=form), status=400)

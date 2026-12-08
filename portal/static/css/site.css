@@ -754,3 +754,10 @@ p,.post__text,.page-lead,.intro p{text-wrap:pretty}
 }
 /* صفحهٔ بزرگ: خوانایی و تنفس بیشتر */
 @media (min-width:1280px){:root{--wrap:1240px}}
+/* نوار پیش‌نمایش محتوای منتشرنشده (فقط برای کاربرانِ پنل) */
+.preview-bar{position:sticky;top:0;z-index:60;background:var(--warm-bg);color:var(--warm-ink);border-bottom:2px solid var(--accent);padding:8px 16px;text-align:center;font-size:.92rem}
+.preview-bar a{color:var(--warm-ink);font-weight:700;text-decoration:underline;margin-inline-start:8px}
+
+/* پیش‌نمایش پیش از انتشار: نوار هشدار و ناوبری چسبان روی هم نیفتند؛ نوار پایین موبایل هم با آن تداخلی ندارد */
+@media (min-width:821px){.preview-bar~.main-nav{top:42px}}
+html[data-theme="dark"] .preview-bar{background:#3a2c12;color:#f0b95a}

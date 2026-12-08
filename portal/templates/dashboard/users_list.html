@@ -3,23 +3,42 @@
 {% block title %}کاربران{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>کاربران</h1><p class="muted">نقش هر کاربر دسترسی او را تعیین می‌کند. برای حذف، حساب را غیرفعال کنید تا سابقهٔ محتوا حفظ شود.</p></div>
+  <div><h1>کاربران</h1><p class="muted">{{ total_users|fa_num }} کاربر · نقش هر کاربر دسترسی او را تعیین می‌کند. برای کنار گذاشتن موقت، حساب را غیرفعال کنید تا سابقه حفظ شود.</p></div>
   <div class="page-head__actions"><a class="btn btn--primary" href="{% url 'dashboard:users_create' %}"><svg class="ico"><use href="#d-plus"/></svg>کاربر جدید</a></div>
 </div>
+<div class="tabs" role="tablist">
+  <a href="{% querystring role=None page=None %}" class="tab{% if not current_role %} is-on{% endif %}">همه <b>{{ total_users|fa_num }}</b></a>
+  {% for v, l in roles %}<a href="{% querystring role=v page=None %}" class="tab{% if v == current_role %} is-on{% endif %}">{{ l }} <b>{{ role_counts|get_item:v|fa_num }}</b></a>{% endfor %}
+</div>
 <form class="toolbar" method="get">
-  <label class="search-box"><svg class="ico"><use href="#d-search"/></svg><input name="q" value="{{ q }}" maxlength="100" placeholder="نام کاربری، نام یا ایمیل…" aria-label="جستجو"></label>
-  <select name="role" onchange="this.form.submit()" aria-label="نقش"><option value="">همهٔ نقش‌ها</option>{% for v, l in roles %}<option value="{{ v }}"{% if v == current_role %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+  <input type="hidden" name="role" value="{{ current_role }}">
+  <label class="search-box"><svg class="ico"><use href="#d-search"/></svg><input name="q" value="{{ q }}" maxlength="100" placeholder="نام کاربری، نام، ایمیل یا شماره همراه…" aria-label="جستجو"></label>
+  <select name="state" onchange="this.form.submit()" aria-label="وضعیت حساب"><option value="">همهٔ حساب‌ها</option><option value="active"{% if current_state == "active" %} selected{% endif %}>فقط فعال</option><option value="inactive"{% if current_state == "inactive" %} selected{% endif %}>فقط غیرفعال</option></select>
   <button class="btn btn--ghost" type="submit">اعمال</button>
+  {% if q or current_role or current_state %}<a class="btn btn--ghost" href="{% url 'dashboard:users_list' %}">پاک‌کردن فیلتر</a>{% endif %}
 </form>
-<div class="table-wrap"><table class="tbl"><thead><tr><th>کاربر</th><th>نقش</th><th>وضعیت</th><th class="hide-m">آخرین ورود</th><th class="hide-m">عضویت</th><th class="col-actions">عملیات</th></tr></thead><tbody>
-{% for u in users %}<tr>
-  <td class="cell-title"><span class="avatar avatar--sm" aria-hidden="true">{{ u.username|slice:':1'|upper }}</span><div><a class="title-link" href="{% url 'dashboard:users_edit' u.pk %}">{{ u.get_full_name|default:u.username }}</a><small class="muted ltr">{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}</small></div></td>
-  <td><span class="badge badge--role-{{ u.role }}">{{ u.get_role_display }}</span></td>
-  <td>{% if u.is_active %}<span class="badge badge--published">فعال</span>{% else %}<span class="badge badge--archived">غیرفعال</span>{% endif %}</td>
-  <td class="hide-m muted">{% if u.last_login %}{{ u.last_login|jdatetime }}{% else %}—{% endif %}</td>
-  <td class="hide-m muted">{{ u.date_joined|jdate }}</td>
-  <td class="col-actions"><div class="acts"><a class="icon-btn" href="{% url 'dashboard:users_edit' u.pk %}" title="ویرایش"><svg class="ico"><use href="#d-edit"/></svg></a></div></td>
-</tr>{% empty %}<tr><td colspan="6" class="empty">کاربری پیدا نشد.</td></tr>{% endfor %}
-</tbody></table></div>
+<form method="post" action="{% url 'dashboard:users_bulk' %}" data-bulk>
+  {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <div class="bulkbar" data-bulkbar hidden>
+    <span><b data-bulk-count>۰</b> کاربر انتخاب شده</span>
+    <button name="action" value="activate" class="btn btn--sm btn--ok" data-confirm="حساب‌های انتخاب‌شده فعال شوند؟">فعال‌کردن</button>
+    <button name="action" value="deactivate" class="btn btn--sm btn--ghost" data-confirm="حساب‌های انتخاب‌شده غیرفعال شوند؟ دیگر نمی‌توانند وارد شوند.">غیرفعال‌کردن</button>
+  </div>
+  <div class="table-wrap"><table class="tbl"><thead><tr><th class="col-check"><input type="checkbox" data-check-all aria-label="انتخاب همه"></th><th>کاربر</th><th>نقش</th><th>وضعیت</th><th class="hide-m">آخرین ورود</th><th class="hide-m">عضویت</th><th class="col-actions">عملیات</th></tr></thead><tbody>
+  {% for u in users %}<tr>
+    <td class="col-check"><input type="checkbox" name="ids" value="{{ u.pk }}" data-check aria-label="انتخاب"></td>
+    <td class="cell-title"><span class="avatar avatar--sm" aria-hidden="true">{{ u.username|slice:':1'|upper }}</span><div><a class="title-link" href="{% url 'dashboard:users_edit' u.pk %}">{{ u.get_full_name|default:u.username }}</a>{% if u.pk == request.user.pk %} <span class="flag">شما</span>{% endif %}<small class="muted ltr">{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}{% if u.phone %} · {{ u.phone }}{% endif %}</small></div></td>
+    <td><span class="badge badge--role-{{ u.role }}">{{ u.get_role_display }}</span></td>
+    <td>{% if u.is_active %}<span class="badge badge--published">فعال</span>{% else %}<span class="badge badge--archived">غیرفعال</span>{% endif %}</td>
+    <td class="hide-m muted">{% if u.last_login %}{{ u.last_login|jdatetime }}{% else %}—{% endif %}</td>
+    <td class="hide-m muted">{{ u.date_joined|jdate }}</td>
+    <td class="col-actions"><div class="acts">
+      <a class="icon-btn" href="{% url 'dashboard:users_edit' u.pk %}" title="ویرایش"><svg class="ico"><use href="#d-edit"/></svg></a>
+      {% if u.is_active %}<a class="icon-btn" href="{% url 'dashboard:users_link' u.pk %}" title="لینک بازنشانی گذرواژه"><svg class="ico"><use href="#d-key"/></svg></a>{% endif %}
+      {% if u.pk != request.user.pk %}<a class="icon-btn icon-btn--danger" href="{% url 'dashboard:users_delete' u.pk %}" title="حذف"><svg class="ico"><use href="#d-trash"/></svg></a>{% endif %}
+    </div></td>
+  </tr>{% empty %}<tr><td colspan="7" class="empty">{% if q or current_role or current_state %}کاربری با این فیلتر پیدا نشد.{% else %}کاربری ثبت نشده است.{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+</form>
 {% include "core/public/_pagination.html" %}
 {% endblock %}

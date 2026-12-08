@@ -1,0 +1,8 @@
+{# خلاصهٔ خطاهای فرم: error_list = [{label, message, anchor}] #}
+{% if error_list %}
+<div class="alert alert--error" role="alert" tabindex="-1" data-error-summary>
+  <div><b>ذخیره نشد؛ {{ error_list|length }} مورد نیاز به اصلاح دارد:</b>
+    <ul>{% for e in error_list %}<li><a href="#{{ e.anchor }}">{{ e.label }}</a>: {{ e.message }}</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}

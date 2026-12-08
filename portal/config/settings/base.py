@@ -113,6 +113,8 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
+# اعتبار لینک دعوت/بازنشانی گذرواژه که مدیر برای کاربر می‌سازد (ثانیه؛ پیش‌فرض ۳ روز)
+PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=60 * 60 * 24 * 3)
 
 # ── کش (Redis در تولید: REDIS_URL=redis://127.0.0.1:6379/1) ──
 if env("REDIS_URL", default=""):

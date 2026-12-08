@@ -18,6 +18,9 @@ urlpatterns = [
     path("users/", views.UserListView.as_view(), name="users_list"),
     path("users/create/", views.UserFormView.as_view(), name="users_create"),
     path("users/<int:pk>/edit/", views.UserFormView.as_view(), name="users_edit"),
+    path("users/<int:pk>/delete/", views.UserDeleteView.as_view(), name="users_delete"),
+    path("users/<int:pk>/link/", views.UserLinkView.as_view(), name="users_link"),
+    path("users/bulk/", views.UserBulkView.as_view(), name="users_bulk"),
     path("sms/", sms_dv.SmsSettingsView.as_view(), name="sms_settings"),
     path("password/", views.PasswordChangeView.as_view(), name="password"),
     path("contact-messages/", views.ContactListView.as_view(), name="contact_list"),
@@ -48,6 +51,7 @@ for key, module in REGISTRY.items():
         path(f"{key}/bulk/", views.ModuleBulkView.as_view(module=module), name=f"{n}_bulk"),
         path(f"{key}/<int:pk>/edit/", views.ModuleUpdateView.as_view(module=module), name=f"{n}_edit"),
         path(f"{key}/<int:pk>/delete/", views.ModuleDeleteView.as_view(module=module), name=f"{n}_delete"),
+        path(f"{key}/<int:pk>/preview/", views.ModulePreviewView.as_view(module=module), name=f"{n}_preview"),
         re_path(
             rf"^{key}/(?P<pk>\d+)/(?P<action>publish|archive|draft)/$",
             views.ModuleActionView.as_view(module=module), name=f"{n}_action",

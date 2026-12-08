@@ -85,3 +85,30 @@ def get_item(mapping, key):
         return mapping.get(key, 0)
     except AttributeError:
         return 0
+
+
+def _names(arg):
+    return {n.strip() for n in str(arg or "").split(",") if n.strip()}
+
+
+@register.filter
+def basic_fields(form, advanced):
+    """فیلدهای اصلیِ یک ردیف فرم‌ست (همه به‌جز «پیشرفته‌ها»)؛ فیلدهای پنهان جدا رندر می‌شوند."""
+    adv = _names(advanced)
+    return [f for f in form.visible_fields() if f.name not in adv]
+
+
+@register.filter
+def advanced_fields(form, advanced):
+    adv = _names(advanced)
+    return [f for f in form.visible_fields() if f.name in adv]
+
+
+@register.filter
+def has_errors_in(fields):
+    return any(f.errors for f in fields)
+
+
+@register.filter
+def field_error_count(form):
+    return len(form.errors) if form is not None else 0

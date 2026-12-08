@@ -62,6 +62,9 @@ class ActivityLog(models.Model):
         LOGIN = "login", "ورود"
         LOGIN_FAILED = "login_failed", "ورود ناموفق"
         CLEANUP = "cleanup", "پاک‌سازی فایل‌ها"
+        LOGOUT = "logout", "خروج"
+        PASSWORD = "password", "گذرواژه"
+        ERROR = "error", "خطا"
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, verbose_name="کاربر", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

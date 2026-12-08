@@ -29,8 +29,12 @@ from apps.people.models import Person
 from apps.reports.models import ReportCategory
 from apps.teacher_resources.models import ResourceCategory
 
+import logging
+
 from . import activity
 from .views import AdminOnlyMixin
+
+logger = logging.getLogger(__name__)
 
 TITLE = "تنظیمات سایت"
 
@@ -314,13 +318,22 @@ class BaseDataFormView(AdminOnlyMixin, TemplateView):
         if fs is not None:
             valid = fs.is_valid() and valid
         if valid:
-            with transaction.atomic():
-                obj = form.save()
-                if fs is not None:
-                    fs.instance = obj
-                    fs.save()
-            activity.log(request.user, activity.A.CREATE if is_new else activity.A.UPDATE, obj, module=self.entity.singular)
-            messages.success(request, f"{self.entity.singular} «{obj}» ذخیره شد.")
+            summary = "" if is_new else activity.changes(form, [fs] if fs is not None else [])
+            try:
+                with transaction.atomic():
+                    obj = form.save()
+                    if fs is not None:
+                        fs.instance = obj
+                        fs.save()
+            except Exception:  # noqa: BLE001
+                logger.exception("basedata save failed: %s", self.entity.key)
+                activity.log(request.user, activity.A.ERROR, label=str(self.obj or ""), module=self.entity.singular,
+                             detail="ذخیره ناموفق بود")
+                form.add_error(None, "ذخیره‌سازی ناموفق بود و چیزی تغییر نکرد. دوباره تلاش کنید.")
+                return self.render(form, fs, status=400)
+            activity.log(request.user, activity.A.CREATE if is_new else activity.A.UPDATE, obj, module=self.entity.singular,
+                         detail=summary)
+            messages.success(request, f"{self.entity.singular} «{obj}» {'ایجاد و ذخیره' if is_new else 'ذخیره'} شد.")
             target = (reverse("dashboard:data_edit", args=[self.entity.key, obj.pk]) if "_continue" in request.POST
                       else _list_url(self.entity))
             if request.headers.get("x-requested-with") == "XMLHttpRequest":

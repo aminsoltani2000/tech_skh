@@ -13,4 +13,7 @@ urlpatterns = [
     path("login/sms/resend/", sms_views.SmsLoginResendView.as_view(), name="sms_resend"),
     path("logout/", LogoutView.as_view(), name="logout"),  # فقط POST (Django 5)
     path("register/", views.RegisterView.as_view(), name="register"),
+    # لینک دعوت/بازنشانی گذرواژه (مدیر می‌سازد: داشبورد ← کاربران)
+    path("reset/done/", views.SitePasswordSetDoneView.as_view(), name="password_reset_complete"),
+    path("reset/<uidb64>/<token>/", views.SitePasswordSetView.as_view(), name="password_reset_confirm"),
 ]

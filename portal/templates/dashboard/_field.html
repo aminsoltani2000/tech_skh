@@ -1,12 +1,12 @@
 {# یک فیلد فرم: ورودی f (BoundField) #}
 {% if f.widget_type == "checkbox" %}
-<div class="fld fld--check{% if f.errors %} has-error{% endif %}">
+<div class="fld fld--check{% if f.errors %} has-error{% endif %}" data-field="{{ f.name }}">
   <label for="{{ f.id_for_label }}">{{ f }}<span>{{ f.label }}</span></label>
   {% if f.help_text %}<small class="help">{{ f.help_text }}</small>{% endif %}
   {% for e in f.errors %}<small class="err">{{ e }}</small>{% endfor %}
 </div>
 {% else %}
-<div class="fld fld--{{ f.widget_type }}{% if f.errors %} has-error{% endif %}">
+<div class="fld fld--{{ f.widget_type }}{% if f.errors %} has-error{% endif %}" data-field="{{ f.name }}">
   <label for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %}<i class="req" title="الزامی">*</i>{% endif %}</label>
   {{ f }}
   {% if f.help_text %}<small class="help">{{ f.help_text }}</small>{% endif %}

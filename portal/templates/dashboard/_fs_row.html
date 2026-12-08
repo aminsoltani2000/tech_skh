@@ -1,0 +1,13 @@
+{# یک ردیف فرم‌ست: ورودی row (فرم ردیف) و b (بلوک). فیلدهای «پیشرفته» زیر «گزینه‌های بیشتر» جمع می‌شوند. #}
+{% load dash_tags %}
+{% for h in row.hidden_fields %}{{ h }}{% endfor %}
+{% if row.non_field_errors %}<div class="fs-row__err" role="alert">{% for e in row.non_field_errors %}<small class="err">{{ e }}</small>{% endfor %}</div>{% endif %}
+{% for f in row|basic_fields:b.advanced %}{% include "dashboard/_field.html" %}{% endfor %}
+{% with adv=row|advanced_fields:b.advanced %}
+{% if adv %}
+<details class="fs-more"{% if adv|has_errors_in %} open{% endif %}>
+  <summary>گزینه‌های بیشتر</summary>
+  <div class="fs-more__grid">{% for f in adv %}{% include "dashboard/_field.html" %}{% endfor %}</div>
+</details>
+{% endif %}
+{% endwith %}

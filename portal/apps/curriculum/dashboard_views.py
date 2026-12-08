@@ -19,7 +19,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.generic import TemplateView
 
+import logging
+
+from apps.dashboard import activity
 from apps.dashboard.views import AdminOnlyMixin
+
+logger = logging.getLogger(__name__)
 
 from .models import Chapter, Course, Grade, Stage, StudyField, Topic
 
@@ -281,8 +286,19 @@ class CurriculumFormView(AdminOnlyMixin, TemplateView):
         self.obj = self.get_object()
         form = self.entity.form(request.POST, instance=self.obj)
         if form.is_valid():
-            obj = form.save()
-            messages.success(request, f"{self.entity.singular} «{obj}» ذخیره شد.")
+            is_new = self.obj is None
+            summary = "" if is_new else activity.changes(form)
+            try:
+                obj = form.save()
+            except Exception:  # noqa: BLE001
+                logger.exception("curriculum save failed: %s", self.entity.key)
+                activity.log(request.user, activity.A.ERROR, label=str(self.obj or ""), module=self.entity.singular,
+                             detail="ذخیره ناموفق بود")
+                form.add_error(None, "ذخیره‌سازی ناموفق بود و چیزی تغییر نکرد. دوباره تلاش کنید.")
+                return self.render(form, status=400)
+            activity.log(request.user, activity.A.CREATE if is_new else activity.A.UPDATE, obj, module=self.entity.singular,
+                         detail=summary)
+            messages.success(request, f"{self.entity.singular} «{obj}» {'ایجاد و ذخیره' if is_new else 'ذخیره'} شد.")
             return redirect(_list_url(self.entity, self.entity.list_params(obj)))
         return self.render(form, status=400)
 
@@ -343,5 +359,6 @@ class CurriculumDeleteView(AdminOnlyMixin, TemplateView):
             messages.error(request, f"«{label}» حذف نشد: مورد دیگری به آن وابسته است. "
                                     "به‌جای حذف می‌توانید آن را غیرفعال کنید.")
             return redirect(reverse("dashboard:curriculum_delete", args=[self.entity.key, obj.pk]))
+        activity.log(request.user, activity.A.PURGE, label=label, module=self.entity.singular, object_id=self.kwargs["pk"])
         messages.success(request, f"{self.entity.singular} «{label}» حذف شد.")
         return redirect(_list_url(self.entity, params))

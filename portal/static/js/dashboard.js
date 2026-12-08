@@ -195,4 +195,31 @@
     timer = setInterval(function () { if (!document.hidden) tick(); }, 5000);
     tick();
   });
+
+  /* کپی لینک دعوت/بازنشانی */
+  $$("[data-copy-btn]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var src = $("[data-copy-source]"); if (!src) return;
+      src.select();
+      var done = function () { var t = b.textContent; b.textContent = "کپی شد ✓"; setTimeout(function () { b.textContent = t; }, 2000); };
+      if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(src.value).then(done, function () { document.execCommand("copy"); done(); }); }
+      else { try { document.execCommand("copy"); done(); } catch (e) {} }
+    });
+  });
+
+  /* پس از خطای فرم: تمرکز روی خلاصهٔ خطا؛ کلیک روی هر خطا به فیلدش می‌پرد و باز می‌شود (حتی داخل بخش جمع‌شده) */
+  var errBox = $("[data-error-summary]");
+  if (errBox) {
+    errBox.focus({ preventScroll: true });
+    errBox.scrollIntoView({ block: "center" });
+    errBox.addEventListener("click", function (e) {
+      var a = e.target.closest("a[href^='#']"); if (!a) return;
+      var el = document.getElementById(a.getAttribute("href").slice(1)); if (!el) return;
+      e.preventDefault();
+      var d = el.closest("details"); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest("details"); }
+      el.scrollIntoView({ block: "center", behavior: "smooth" });
+      var box = el.closest(".fld"); if (box) { box.classList.remove("is-flash"); void box.offsetWidth; box.classList.add("is-flash"); }
+      if (el.focus) el.focus({ preventScroll: true });
+    });
+  }
 })();

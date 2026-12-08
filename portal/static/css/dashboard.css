@@ -333,3 +333,26 @@ form.is-locked .savebar .btn{opacity:.55;pointer-events:none}
 .resend{margin-top:14px;text-align:center}
 .resend .btn[disabled]{opacity:.55;cursor:not-allowed}
 .alert--info{background:#e4f0f7;color:#0a4f66}
+
+/* ───── نسخهٔ ۱۱: تنظیمات پیشرفتهٔ جمع‌شونده، خلاصهٔ خطا، لینک دعوت ───── */
+.panel--fold{padding:0}
+.panel--fold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;cursor:pointer;list-style:none}
+.panel--fold>summary::-webkit-details-marker{display:none}
+.panel--fold>summary h3{margin:0}
+.panel--fold>summary::after{content:"‹";font-size:1.2rem;color:var(--ink-3);transition:transform .15s}
+.panel--fold[open]>summary::after{transform:rotate(-90deg)}
+.panel--fold[open]>summary{border-bottom:1px solid var(--line);margin-bottom:12px}
+.panel--fold>.fld{margin-inline:16px}.panel--fold>.fld:last-child{margin-bottom:16px}
+.fs-more{grid-column:1/-1;border-top:1px dashed var(--line);padding-top:8px;margin-top:2px}
+.fs-more>summary{cursor:pointer;color:var(--primary);font-size:.84rem;font-weight:700;list-style:none}
+.fs-more>summary::-webkit-details-marker{display:none}
+.fs-more>summary::before{content:"+ ";font-weight:800}.fs-more[open]>summary::before{content:"− "}
+.fs-more__grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px 14px;margin-top:10px}
+.fs-more__grid .fld{margin-bottom:0}
+[data-error-summary]{scroll-margin-top:90px}[data-error-summary] a{color:inherit;font-weight:700;text-decoration:underline}
+.fld.is-flash{animation:flash 1.4s ease-out}@keyframes flash{0%{background:#fff3c4}100%{background:transparent}}
+.linkbox{display:flex;gap:10px;margin:14px 0 8px}.linkbox input{flex:1;min-width:0;text-align:left;font-size:.9rem}
+.linkbox .btn{white-space:nowrap}
+.badge--act-password{background:#fdf0d9;color:#a8680c}.badge--act-logout{background:#eceff3;color:#4d5a67}.badge--act-error{background:#fbe5e3;color:#a63326}
+@media (max-width:640px){.linkbox{flex-direction:column}}
+.fs-row__err{grid-column:1/-1;background:#fbe5e3;border-radius:var(--r-sm);padding:6px 10px;margin-bottom:8px}

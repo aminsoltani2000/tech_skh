@@ -1,6 +1,6 @@
 from django.conf import settings
 from django.contrib.auth import login
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, PasswordResetCompleteView, PasswordResetConfirmView
 from django.http import Http404
 from django.urls import reverse, reverse_lazy
 from django.utils.decorators import method_decorator
@@ -47,3 +47,23 @@ class RegisterView(CreateView):
         response = super().form_valid(form)
         login(self.request, self.object)
         return response
+
+
+@method_decorator(ratelimit("pwreset", 20, 600), name="dispatch")  # جلوگیری از حدس زدن توکن
+class SitePasswordSetView(PasswordResetConfirmView):
+    """تعیین گذرواژه با لینکی که مدیر ساخته (دعوت کاربر جدید یا بازیابی گذرواژه). بعد از موفقیت وارد نمی‌شود؛ باید با گذرواژهٔ تازه وارد شود."""
+
+    template_name = "accounts/password_set.html"
+    success_url = reverse_lazy("accounts:password_reset_complete")
+    post_reset_login = False
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        from apps.dashboard import activity
+
+        activity.log(form.user, activity.A.PASSWORD, form.user, module="کاربران", detail="گذرواژه را با لینک مدیر تعیین کرد")
+        return response
+
+
+class SitePasswordSetDoneView(PasswordResetCompleteView):
+    template_name = "accounts/password_set_done.html"
