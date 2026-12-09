@@ -1,0 +1,123 @@
+{% load static core_tags %}<!doctype html>
+<html lang="{{ SITE.identity.language_code }}" dir="{{ SITE.identity.direction }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% if seo.title %}{{ seo.title }}{{ SITE.seo.title_suffix }}{% else %}{{ SITE.identity.name }}{% endif %}</title>
+  <meta name="description" content="{{ seo.description|default:SITE.seo.default_description }}">
+  <meta name="theme-color" content="{{ SITE.theme.theme_color }}">
+  <meta name="color-scheme" content="light dark">
+  <script>(function(){try{var t=localStorage.getItem("theme");if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);if(t==="dark"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#0f1b24")}}catch(e){}})()</script>
+  {% if seo.robots %}<meta name="robots" content="{{ seo.robots }}">{% endif %}
+  {% if seo.canonical %}<link rel="canonical" href="{{ seo.canonical }}">{% endif %}
+  <link rel="icon" href="{% static SITE.assets.favicon %}" type="image/svg+xml">
+  <meta property="og:site_name" content="{{ SITE.identity.short_name }}">
+  <meta property="og:locale" content="fa_IR">
+  <meta property="og:title" content="{% if seo.title %}{{ seo.title }}{% else %}{{ SITE.identity.name }}{% endif %}">
+  <meta property="og:type" content="{{ seo.og_type|default:'website' }}">
+  {% if seo.image %}<meta property="og:image" content="{{ seo.image }}">{% endif %}
+  <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
+  <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
+  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=11">
+  <script>document.documentElement.classList.add("js")</script>
+  {% block head_extra %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% include "core/_icons.html" %}
+<a class="skip" href="#content">پرش به محتوای اصلی</a>
+{% if is_preview %}<div class="preview-bar" role="status"><b>پیش‌نمایش</b> — این صفحه هنوز برای بازدیدکنندگان منتشر نشده و فقط شما آن را می‌بینید.{% if preview_back %} <a href="{{ preview_back }}">بازگشت به ویرایش ‹</a>{% endif %}</div>{% endif %}
+
+{% block topbar %}<div class="topbar"><div class="wrap">
+  <span>{% jtoday %}</span>
+  <div class="topbar__links">
+    {% for ph in SITE.contact.phones %}{% if ph %}<span><svg class="ico"><use href="#i-phone"/></svg> {{ ph }}</span>{% endif %}{% endfor %}
+    {% for em in SITE.contact.emails %}{% if em %}<a href="mailto:{{ em }}"><svg class="ico"><use href="#i-mail"/></svg> {{ em }}</a>{% endif %}{% endfor %}
+    <a href="{% url 'core:about' %}">درباره ما</a>
+    <a href="{% url 'contact:form' %}">ارتباط با ما</a>
+  </div>
+</div></div>{% endblock %}
+
+<header class="site-header"><div class="wrap">
+  <button class="menu-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="منو"><svg class="ico"><use href="#i-menu"/></svg></button>
+  <a class="brand" href="{% url 'core:home' %}">
+    <img src="{% static SITE.assets.logo %}" alt="" width="48" height="48">
+    <span class="brand__title">{{ SITE.header.title }}<span class="brand__sub">{{ SITE.header.subtitle }}</span></span>
+  </a>
+  <div class="header-tools">
+    {% if SITE.features.search %}
+    <form class="search" data-search role="search" method="get" action="{% url 'core:search' %}">
+      <label class="sr-only" for="q">جستجو</label>
+      <input id="q" name="q" type="search" minlength="2" maxlength="100" placeholder="جستجو در پرتال…" autocomplete="off">
+      <button type="button" class="search__clear" aria-label="پاک‌کردن و بستن جستجو" title="پاک‌کردن و بستن"><svg class="ico"><use href="#i-close"/></svg></button>
+      <button type="submit" class="search__go" aria-label="جستجو" aria-expanded="false"><svg class="ico"><use href="#i-search"/></svg></button>
+    </form>{% endif %}
+    {% if user.is_authenticated %}
+      {% if user.has_dashboard_access %}<a class="btn btn--sm" href="{% url 'dashboard:home' %}">داشبورد</a>{% endif %}
+      <form method="post" action="{% url 'accounts:logout' %}" style="margin:0">{% csrf_token %}<button class="btn btn--ghost btn--sm" title="{{ user.username }}">خروج</button></form>
+    {% else %}
+      <a class="btn btn--ghost btn--sm" href="{% url 'accounts:login' %}"><svg class="ico"><use href="#i-user"/></svg> ورود</a>
+      {% if SITE.features.user_registration %}<a class="btn btn--sm" href="{% url 'accounts:register' %}">ثبت‌نام</a>{% endif %}
+    {% endif %}
+    <button class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="تغییر به تم شب" title="تغییر تم روز / شب" data-theme-toggle>
+      <span class="theme-switch__sky" aria-hidden="true">
+        <i class="cloud cloud--1"></i><i class="cloud cloud--2"></i><i class="cloud cloud--3"></i>
+        <i class="star star--1"></i><i class="star star--2"></i><i class="star star--3"></i><i class="star star--4"></i><i class="star star--5"></i>
+      </span>
+      <span class="theme-switch__knob" aria-hidden="true"><i></i><i></i><i></i></span>
+    </button>
+  </div>
+</div></header>
+{% menu "main" %}
+
+<main id="content">
+{% block main %}<div class="wrap">
+  {% include "core/_messages.html" %}
+  {% block content %}{% endblock %}
+</div>{% endblock %}
+</main>
+
+{% block footer %}<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <div class="footer-brand"><img src="{% static SITE.assets.logo %}" alt="" width="44" height="44"><span>{{ SITE.identity.short_name }}</span></div>
+      <p>{{ SITE.footer.about_text }}</p>
+      {% for s in SITE.social %}{% if forloop.first %}<div class="social">{% endif %}{% if s.url %}<a href="{{ s.url }}" rel="noopener nofollow" target="_blank">{{ s.title }}</a>{% endif %}{% if forloop.last %}</div>{% endif %}{% endfor %}
+    </div>
+    <div>
+      <h3>دسترسی سریع</h3>
+      <ul>
+        <li><a href="{% url 'news:list' %}">اخبار و رویدادها</a></li>
+        <li><a href="{% url 'webinars:list' %}">وبینارها</a></li>
+        <li><a href="{% url 'teacher_resources:list' %}">آموزش معلمان</a></li>
+        <li><a href="{% url 'educational_groups:list' %}">گروه‌های درسی</a></li>
+        <li><a href="{% url 'question_bank:list' %}">بانک سؤالات</a></li>
+        <li><a href="{% url 'festivals:list' %}">جشنواره‌ها و فراخوان‌ها</a></li>
+        <li><a href="{% url 'core:about' %}">درباره ما</a></li>
+      </ul>
+    </div>
+    <div>
+      <h3>تماس با ما</h3>
+      <ul class="contact-list">
+        {% if SITE.contact.address %}<li><svg class="ico"><use href="#i-pin"/></svg> {{ SITE.contact.address }}</li>{% endif %}
+        {% for ph in SITE.contact.phones %}{% if ph %}<li><svg class="ico"><use href="#i-phone"/></svg> {{ ph }}</li>{% endif %}{% endfor %}
+        {% for em in SITE.contact.emails %}{% if em %}<li><svg class="ico"><use href="#i-mail"/></svg> {{ em }}</li>{% endif %}{% endfor %}
+        {% if SITE.contact.working_hours %}<li><svg class="ico"><use href="#i-clock"/></svg> {{ SITE.contact.working_hours }}</li>{% endif %}
+      </ul>
+      <p><a class="btn btn--accent btn--sm" href="{% url 'contact:form' %}">ارسال پیام</a></p>
+    </div>
+  </div>
+  <div class="footer-bottom"><div class="wrap">{{ SITE.footer.copyright_text }}</div></div>
+</footer>{% endblock %}
+<nav class="tabbar" id="tabbar" aria-label="دسترسی سریع">
+  {% url 'core:home' as home_url %}{% url 'news:list' as news_url %}
+  <a href="{{ home_url }}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-home"/></svg><span>خانه</span></a>
+  <a href="{{ news_url }}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-news"/></svg><span>اخبار</span></a>
+  {% if SITE.features.search %}<button type="button" data-open-search aria-controls="q"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><span>جستجو</span></button>{% endif %}
+  {% if user.is_authenticated %}
+    {% if user.has_dashboard_access %}<a href="{% url 'dashboard:home' %}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>داشبورد</span></a>
+    {% else %}<form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>خروج</span></button></form>{% endif %}
+  {% else %}<a href="{% url 'accounts:login' %}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>ورود</span></a>{% endif %}
+</nav>
+<button class="to-top" type="button" aria-label="رفتن به بالای صفحه" title="رفتن به بالا" hidden><svg class="ico" aria-hidden="true"><use href="#i-top"/></svg></button>
+<script src="{% static 'js/site.js' %}?v=11" defer></script>
+</body></html>

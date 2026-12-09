@@ -1,0 +1,84 @@
+{% extends "dashboard/base.html" %}
+{% load static dash_tags %}
+{% block title %}{% if is_new %}افزودن{% else %}ویرایش{% endif %} {{ module.title }}{% endblock %}
+{% block head_extra %}{{ media }}
+<script src="{% static 'js/formset-add.js' %}" defer></script>{% endblock %}
+{% block content %}
+{% with base_url='dashboard:'|add:module.url_name %}
+<div class="page-head">
+  <div>
+    <p class="crumbs"><a href="{% url base_url|add:'_list' %}">{{ module.title }}</a> ‹ {% if is_new %}افزودن{% else %}ویرایش{% endif %}</p>
+    <h1>{% if is_new %}افزودن در «{{ module.title }}»{% else %}ویرایش: {{ obj }}{% endif %}</h1>
+  </div>
+  <div class="page-head__actions">
+    {% if not is_new and obj.status %}<span class="badge badge--{{ obj.status }} badge--lg">{{ obj.get_status_display }}</span>{% endif %}
+    {% if can_preview %}<a class="btn btn--ghost btn--sm" href="{% url base_url|add:'_preview' obj.pk %}" target="_blank" rel="noopener"><svg class="ico"><use href="#d-eye"/></svg>پیش‌نمایش</a>{% endif %}
+    {% if history_url %}<a class="btn btn--ghost btn--sm" href="{{ history_url }}"><svg class="ico"><use href="#d-clock"/></svg>تاریخچه</a>{% endif %}
+  </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" novalidate class="editor" data-editor>
+  {% csrf_token %}
+  {% for h in form.hidden_fields %}{{ h }}{% endfor %}
+  {% if form.non_field_errors %}<div class="alert alert--error" role="alert"><span>{{ form.non_field_errors }}</span></div>{% endif %}
+  {% include "dashboard/_errors.html" %}
+
+  <div class="editor__cols">
+    <div class="editor__main">
+      <section class="panel">
+        {% for f in main_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+      </section>
+
+      {% for b in formset_blocks %}
+      <section class="panel" data-formset="{{ b.name }}" id="fs-{{ b.name }}">
+        <div class="panel__head"><h2>{{ b.title }}</h2>{% if b.hint %}<small class="muted">{{ b.hint }}</small>{% endif %}</div>
+        {{ b.fs.management_form }}
+        {% if b.fs.non_form_errors %}<div class="alert alert--error"><span>{{ b.fs.non_form_errors }}</span></div>{% endif %}
+        <div class="fs-rows" data-formset-rows>
+          {% for f in b.fs %}
+          <div class="fs-row">
+            {% if f.instance.pk and f.instance.file %}<div class="fs-row__cur">
+              {% if f.instance.kind == "image" %}<img src="{{ f.instance.file.url }}" alt="" loading="lazy">{% else %}<svg class="ico"><use href="#d-file"/></svg>{% endif %}
+              <a href="{{ f.instance.file.url }}" target="_blank" rel="noopener">{{ f.instance.original_name|default:"مشاهدهٔ فایل" }}</a></div>{% endif %}
+            {% include "dashboard/_fs_row.html" with row=f %}
+          </div>
+          {% endfor %}
+        </div>
+        <template><div class="fs-row">{% include "dashboard/_fs_row.html" with row=b.fs.empty_form %}</div></template>
+        <button type="button" class="btn btn--ghost btn--sm" data-formset-add hidden><svg class="ico"><use href="#d-plus"/></svg>{{ b.add_label|default:"افزودن ردیف" }}</button>
+      </section>
+      {% endfor %}
+    </div>
+
+    <aside class="editor__side">
+      {% for g in side_groups %}
+      {% if g.collapsible %}
+      <details class="panel panel--side panel--fold"{% if g.open %} open{% endif %}>
+        <summary><h3>{{ g.title }}</h3><small class="muted">تنظیمات پیشرفته</small></summary>
+        {% for f in g.fields %}{% include "dashboard/_field.html" %}{% endfor %}
+      </details>
+      {% else %}
+      <section class="panel panel--side">
+        <div class="panel__head"><h3>{{ g.title }}</h3></div>
+        {% for f in g.fields %}{% include "dashboard/_field.html" %}{% endfor %}
+      </section>
+      {% endif %}
+      {% endfor %}
+    </aside>
+  </div>
+
+  <div class="upbar" data-upbar hidden role="status" aria-live="polite">
+    <div class="upbar__text"><b data-up-text>در حال ذخیره…</b><small class="muted" data-up-sub></small></div>
+    <div class="meter meter--ok"><i data-up-fill style="width:0"></i></div>
+    <button type="button" class="btn btn--ghost btn--sm" data-up-cancel>لغو</button>
+  </div>
+  <div class="savebar">
+    <a class="btn btn--ghost" href="{% url base_url|add:'_list' %}">انصراف</a>
+    <span class="grow"></span>
+    {% if not is_new and obj.get_absolute_url and obj.is_live %}<a class="btn btn--ghost" href="{{ obj.get_absolute_url }}" target="_blank" rel="noopener"><svg class="ico"><use href="#d-eye"/></svg>مشاهده در سایت</a>{% endif %}
+    <button class="btn btn--ghost" type="submit" name="_continue" value="1">ذخیره و ادامه</button>
+    <button class="btn btn--primary" type="submit"><svg class="ico"><use href="#d-save"/></svg>ذخیره</button>
+  </div>
+</form>
+{% endwith %}
+{% endblock %}

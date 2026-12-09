@@ -1,0 +1,11 @@
+{% extends "dashboard/base.html" %}
+{% block head_extra %}{{ media }}{% endblock %}
+{% block title %}ساختار آموزشی{% endblock %}
+{% block content %}
+<p><a href="{% url 'dashboard:curriculum_home' %}">ساختار آموزشی</a> ‹ <a href="{{ back_url }}">{{ entity.title }}</a></p>
+<h1>{% if is_new %}{{ entity.singular }} جدید{% else %}ویرایش {{ entity.singular }}{% endif %}</h1>
+<form method="post" novalidate>{% csrf_token %}
+  {{ form.as_div }}
+  <button>ذخیره</button> <a href="{{ back_url }}">انصراف</a>
+</form>
+{% endblock %}

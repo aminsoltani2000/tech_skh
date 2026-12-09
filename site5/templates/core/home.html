@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+{% load static core_tags %}
+{% block main %}
+<div class="wrap">
+{% include "core/_messages.html" %}
+
+{# ─────────── هیرو: بنر + اخبار مهم ─────────── #}
+<section class="hero" aria-label="بنر و اخبار مهم">
+  {% if banners %}
+  <div class="slider" data-carousel data-interval="6500" role="region" aria-roledescription="اسلایدر" aria-label="بنرهای صفحهٔ اصلی">
+    {% for b in banners %}
+    <div class="slide{% if forloop.first %} is-active{% endif %}" data-slide>
+      <img src="{{ b.image.url }}" alt="{{ b.alt_text|default:b.title }}" width="1400" height="450" {% if forloop.first %}fetchpriority="high"{% else %}loading="lazy"{% endif %} decoding="async">
+      <div class="slide__text">
+        <h2>{{ b.title }}</h2>
+        {% if b.subtitle %}<p>{{ b.subtitle }}</p>{% endif %}
+        {% if b.link_url %}<a class="btn btn--accent" href="{{ b.link_url }}">{{ b.button_text|default:"بیشتر" }} <svg class="ico"><use href="#i-arrow"/></svg></a>{% endif %}
+      </div>
+    </div>
+    {% endfor %}
+    <button class="slider__nav slider__nav--prev" type="button" data-prev aria-label="اسلاید قبلی"><svg class="ico"><use href="#i-prev"/></svg></button>
+    <button class="slider__nav slider__nav--next" type="button" data-next aria-label="اسلاید بعدی"><svg class="ico"><use href="#i-next"/></svg></button>
+    <div class="slider__dots" data-dots role="group" aria-label="انتخاب اسلاید"></div>
+  </div>
+  {% else %}
+  <div class="hero-fallback">
+    <h1>{{ SITE.identity.name }}</h1>
+    <p>{{ SITE.identity.tagline }}</p>
+    <p><a class="btn btn--accent" href="{% url 'news:list' %}">آخرین اخبار <svg class="ico"><use href="#i-arrow"/></svg></a></p>
+  </div>
+  {% endif %}
+
+  <aside class="panel" aria-labelledby="hot-title">
+    <h2 class="panel__title" id="hot-title">اخبار مهم</h2>
+    <ul class="hot">
+      {% for n in featured_news %}
+      <li>
+        {% if n.cover_image %}<img class="hot__thumb" src="{{ n.cover_image.url }}" alt="" width="68" height="52" loading="lazy">{% else %}<span class="hot__thumb"></span>{% endif %}
+        <div><a href="{{ n.get_absolute_url }}">{{ n.title }}</a><small>{{ n.published_at|jdate }}</small></div>
+      </li>
+      {% empty %}<li class="muted">خبر مهمی ثبت نشده است.</li>{% endfor %}
+    </ul>
+    <p class="panel__foot"><a class="more" href="{% url 'news:list' %}">همهٔ اخبار <svg class="ico"><use href="#i-arrow"/></svg></a></p>
+  </aside>
+</section>
+
+{# ─────────── دسترسی سریع ─────────── #}
+<section class="section" aria-labelledby="quick-title">
+  <div class="section__head"><h2 class="section__title" id="quick-title">دسترسی سریع</h2></div>
+  <div class="quick">
+    <a href="{% url 'educational_groups:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-users"/></svg></span>گروه‌های درسی</a>
+    <a href="{% url 'organizations:index' %}"><span class="quick__ico"><svg class="ico"><use href="#i-building"/></svg></span>دبیرخانه‌ها و گروه‌ها</a>
+    <a href="{% url 'educational_content:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-book"/></svg></span>محتوای آموزشی</a>
+    <a href="{% url 'question_bank:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-question"/></svg></span>بانک سؤالات</a>
+    <a href="{% url 'festivals:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-award"/></svg></span>جشنواره‌ها و فراخوان‌ها</a>
+    <a href="{% url 'teacher_resources:list' %}"><span class="quick__ico"><svg class="ico"><use href="#i-video"/></svg></span>آموزش معلمان</a>
+  </div>
+</section>
+
+{# ─────────── آخرین اخبار ─────────── #}
+<section class="section" aria-labelledby="news-title">
+  <div class="section__head"><h2 class="section__title" id="news-title">آخرین اخبار</h2></div>
+  {% if latest_news %}<div class="news-grid">{% for obj in latest_news %}{% include "news/_card.html" %}{% endfor %}</div>
+  {% else %}<p class="empty">هنوز خبری منتشر نشده است.</p>{% endif %}
+  <p class="section__foot"><a class="btn btn--line" href="{% url 'news:list' %}">مشاهدهٔ همهٔ اخبار</a></p>
+</section>
+</div>
+
+{# ─────────── وبینارها: کروسل شیشه‌ای پرده‌ای ─────────── #}
+<section class="band band--plain section" aria-labelledby="web-title">
+  <div class="wrap">
+    <div class="section__head"><h2 class="section__title" id="web-title">وبینارهای پیش‌رو</h2>
+      <p class="section__sub">در حال برگزاری و برنامه‌ریزی‌شده</p></div>
+    {% if upcoming_webinars %}
+    <div class="cf" data-coverflow data-interval="6500" role="region" aria-roledescription="کروسل" aria-label="وبینارهای پیش‌رو" tabindex="0">
+      <div class="cf__stage" data-stage>
+        {% for w in upcoming_webinars %}
+        <article class="cf-slide" data-slide role="group" aria-roledescription="اسلاید" aria-label="{{ forloop.counter }} از {{ upcoming_webinars|length }}">
+          <div class="cf-card">
+            <div class="cf-card__media">
+              {% if w.cover_image %}<img src="{{ w.cover_image.url }}" alt="" width="720" height="540"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">{% else %}<span class="cf-card__ph"><svg class="ico"><use href="#i-video"/></svg></span>{% endif %}
+              <div class="cf-date"><b>{{ w.starts_at|jday }}</b><span>{{ w.starts_at|jmonth }}</span></div>
+              {% if w.phase.value == "live" %}<span class="cf-live"><i class="dot-live"></i> در حال برگزاری</span>{% endif %}
+            </div>
+            <div class="cf-card__body">
+              <h3>{{ w.title }}</h3>
+              <p class="cf-meta">
+                <span><svg class="ico"><use href="#i-clock"/></svg>{{ w.starts_at|jtime }} تا {{ w.ends_at|jtime }}</span>
+                <span><svg class="ico"><use href="#i-building"/></svg>{{ w.get_execution_level_display }}</span>
+                {% if w.people %}<span><svg class="ico"><use href="#i-users"/></svg>{{ w.people.0.person.full_name }}</span>{% endif %}
+              </p>
+              <a class="cf-cta" href="{{ w.get_absolute_url }}">{% if w.phase.value == "live" %}مشاهده{% else %}جزئیات و ثبت‌نام{% endif %} <svg class="ico"><use href="#i-arrow"/></svg></a>
+            </div>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      <button class="cf__nav cf__nav--prev" type="button" data-prev aria-label="وبینار قبلی"><svg class="ico"><use href="#i-next"/></svg></button>
+      <button class="cf__nav cf__nav--next" type="button" data-next aria-label="وبینار بعدی"><svg class="ico"><use href="#i-prev"/></svg></button>
+      <div class="cf__bar">
+        <button class="cf__pause" type="button" data-pause aria-label="توقف" aria-pressed="false"><svg class="ico"><use href="#i-pause"/></svg></button>
+        <div class="cf__dots" data-dots role="group" aria-label="انتخاب وبینار"></div>
+        <span class="cf__counter" data-counter aria-hidden="true"></span>
+      </div>
+    </div>
+    {% else %}<p class="empty">وبینار پیش‌رویی اعلام نشده است.</p>{% endif %}
+    <p class="section__foot"><a class="btn btn--line" href="{% url 'webinars:list' %}">همهٔ وبینارها</a></p>
+  </div>
+</section>
+
+<div class="wrap">
+{# ─────────── محتوای آموزشی ─────────── #}
+<section class="section" aria-labelledby="res-title">
+  <div class="section__head"><h2 class="section__title" id="res-title">آخرین محتواهای آموزشی</h2></div>
+  {% if latest_resources %}<div class="cards-3">{% for obj in latest_resources %}{% include "core/public/_card.html" %}{% endfor %}</div>
+  {% else %}<p class="empty">محتوایی منتشر نشده است.</p>{% endif %}
+  <p class="section__foot"><a class="btn btn--line" href="{% url 'teacher_resources:list' %}">مشاهدهٔ همهٔ محتواها</a></p>
+</section>
+</div>
+
+{# ─────────── پرتال در یک نگاه ─────────── #}
+<section class="band band--primary section" aria-labelledby="about-title">
+  <div class="wrap">
+    <div class="intro">
+      <h2 class="section__title" id="about-title">پرتال در یک نگاه</h2>
+      <p style="margin-top:18px">{{ about_lead }}</p>
+      <a class="btn btn--light" href="{% url 'core:about' %}">دربارهٔ ما</a>
+    </div>
+    <div class="stats">{% for label, count in stats %}<div class="stat"><b>{{ count|fa_digits }}</b><span>{{ label }}</span></div>{% endfor %}</div>
+  </div>
+</section>
+
+{% if systems %}
+<div class="wrap">
+<section class="section" aria-labelledby="sys-title">
+  <div class="section__head"><h2 class="section__title" id="sys-title">سامانه‌های مرتبط</h2></div>
+  <div class="systems">
+    {% for s in systems %}
+    <a class="system" href="{{ s.url }}"{% if s.open_in_new_tab %} target="_blank" rel="noopener nofollow"{% endif %}>
+      <span class="system__ico"><svg class="ico"><use href="#i-grid"/></svg></span>
+      <strong>{{ s.title }}</strong>
+      <span>{% if s.is_external %}سامانهٔ بیرونی <svg class="ico"><use href="#i-external"/></svg>{% else %}ورود به سامانه{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+</div>
+{% endif %}
+{% endblock %}

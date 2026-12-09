@@ -1,0 +1,19 @@
+{% extends "dashboard/base.html" %}
+{% block title %}ساختار آموزشی{% endblock %}
+{% block content %}
+<h1>حذف {{ entity.singular }} «{{ obj }}»</h1>
+{% if impact.blocked %}
+  <div class="card" role="alert"><strong>این مورد قابل حذف نیست</strong>، چون موارد زیر به آن وابسته‌اند:
+    <ul>{% for name, n in impact.blocked %}<li>{{ n }} {{ name }}</li>{% endfor %}</ul>
+    ابتدا آن‌ها را به مورد دیگری منتقل یا حذف کنید؛ یا اگر فقط نمی‌خواهید دیگر استفاده شود، {{ entity.singular }} را
+    {% if entity.key == "stages" or entity.key == "courses" or entity.key == "study-fields" %}<a href="{% url 'dashboard:curriculum_edit' entity.key obj.pk %}">غیرفعال کنید</a>{% else %}ویرایش کنید{% endif %}.</div>
+  <p><a href="{{ back_url }}">بازگشت</a></p>
+{% else %}
+  <p>این کار قابل بازگشت نیست.</p>
+  {% if impact.cascaded %}<div class="card"><strong>همراه با آن حذف می‌شود:</strong>
+    <ul>{% for name, n in impact.cascaded %}<li>{{ n }} {{ name }}</li>{% endfor %}</ul></div>{% endif %}
+  {% if impact.detached %}<div class="card"><strong>ارتباط این موارد با آن قطع می‌شود (خود آن‌ها حذف نمی‌شوند):</strong>
+    <ul>{% for name, n in impact.detached %}<li>{{ n }} {{ name }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="post">{% csrf_token %}<button>بله، حذف شود</button> <a href="{{ back_url }}">انصراف</a></form>
+{% endif %}
+{% endblock %}

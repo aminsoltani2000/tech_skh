@@ -1,0 +1,28 @@
+{% extends "dashboard/base.html" %}
+{% load dash_tags %}
+{% block title %}{{ entity.title }}{% endblock %}
+{% block content %}
+<p class="crumbs"><a href="{% url 'dashboard:data_home' %}">تنظیمات سایت</a> ‹ {{ entity.title }}</p>
+<div class="page-head">
+  <div><h1>{{ entity.title }}</h1>{% if entity.help %}<p class="muted">{{ entity.help }}</p>{% endif %}</div>
+  <div class="page-head__actions"><a class="btn btn--primary" href="{% url 'dashboard:data_create' entity.key %}"><svg class="ico"><use href="#d-plus"/></svg>{{ entity.singular }} جدید</a></div>
+</div>
+{% if entity.search %}<form class="toolbar" method="get">
+  <label class="search-box"><svg class="ico"><use href="#d-search"/></svg><input name="q" value="{{ q }}" maxlength="100" placeholder="جستجو…" aria-label="جستجو"></label>
+  <button class="btn btn--ghost" type="submit">اعمال</button>{% if q %}<a class="btn btn--ghost" href="{% url 'dashboard:data_list' entity.key %}">پاک‌کردن</a>{% endif %}
+</form>{% endif %}
+<div class="table-wrap"><table class="tbl">
+  <thead><tr>{% if has_thumb %}<th></th>{% endif %}{% for h in headers %}<th>{{ h }}</th>{% endfor %}<th class="col-actions">عملیات</th></tr></thead>
+  <tbody>
+  {% for r in rows %}<tr>
+    {% if has_thumb %}<td>{% if r.thumb %}<img class="thumb" src="{{ r.thumb }}" alt="" loading="lazy">{% else %}<span class="thumb thumb--empty"><svg class="ico"><use href="#d-image"/></svg></span>{% endif %}</td>{% endif %}
+    {% for c in r.cells %}<td>{% if forloop.first %}<a class="title-link" href="{% url 'dashboard:data_edit' entity.key r.obj.pk %}">{{ c }}</a>{% else %}{{ c }}{% endif %}</td>{% endfor %}
+    <td class="col-actions"><div class="acts">
+      <a class="icon-btn" href="{% url 'dashboard:data_edit' entity.key r.obj.pk %}" title="ویرایش"><svg class="ico"><use href="#d-edit"/></svg></a>
+      <a class="icon-btn icon-btn--danger" href="{% url 'dashboard:data_delete' entity.key r.obj.pk %}" title="حذف"><svg class="ico"><use href="#d-trash"/></svg></a>
+    </div></td>
+  </tr>{% empty %}<tr><td colspan="{{ headers|length|add:2 }}" class="empty">{% if q %}موردی پیدا نشد.{% else %}هنوز موردی ثبت نشده است. <a href="{% url 'dashboard:data_create' entity.key %}">اولین {{ entity.singular }} را بسازید</a>.{% endif %}</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+{% include "core/public/_pagination.html" %}
+{% endblock %}

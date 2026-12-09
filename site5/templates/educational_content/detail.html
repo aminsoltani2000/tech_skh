@@ -1,0 +1,3 @@
+{% extends "core/public/detail.html" %}
+{% block meta %}<p class="muted">{{ object.get_resource_kind_display }} · <a href="{{ object.course.get_absolute_url }}">{{ object.course.name }}</a> ({{ object.course.stage.name }}){% if object.grade %} · پایهٔ {{ object.grade.name }}{% endif %}{% if object.chapter %} · {{ object.chapter.title }}{% endif %}</p>{% endblock %}
+{% block extra %}{% if primary_attachment %}<p><a href="{% url 'core:download' primary_attachment.pk %}"><strong>دریافت فایل اصلی</strong></a></p>{% endif %}{% endblock %}

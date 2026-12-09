@@ -1,0 +1,20 @@
+{# نمودار SVG: ورودی‌ها chart (از stats.line_chart) و chart_id #}
+<div class="chart" data-chart>
+  <svg viewBox="0 0 {{ chart.width }} {{ chart.height }}" role="img" aria-label="نمودار ترافیک">
+    {% for t in chart.yticks %}
+      <line class="ch-grid" x1="{{ t.x1 }}" x2="{{ t.x2 }}" y1="{{ t.y }}" y2="{{ t.y }}"/>
+      <text class="ch-y" x="{{ t.xt }}" y="{{ t.y }}" dy=".32em">{{ t.label }}</text>
+    {% endfor %}
+    {% for s in chart.series %}
+      {% if s.area %}<path class="ch-area" d="{{ s.area }}"/>{% endif %}
+      <path class="ch-line ch-line--{{ s.idx }}" d="{{ s.path }}"/>
+      {% if s.last %}<circle class="ch-dot ch-dot--{{ s.idx }}" cx="{{ s.last.0 }}" cy="{{ s.last.1 }}" r="3.5"/>{% endif %}
+    {% endfor %}
+    {% for c in chart.cols %}
+      <g class="ch-col"><rect class="ch-hit" x="{{ c.x }}" y="{{ c.y }}" width="{{ c.w }}" height="{{ c.h }}"><title>{{ c.tip }}</title></rect></g>
+    {% endfor %}
+    {% for l in chart.xlabels %}<text class="ch-x" x="{{ l.x }}" y="{{ l.y }}" text-anchor="middle">{{ l.label }}</text>{% endfor %}
+  </svg>
+  {% if chart.empty %}<p class="chart__empty">هنوز بازدیدی ثبت نشده است. با دیدن صفحه‌های سایت (به‌جز داشبورد) اینجا پر می‌شود.</p>{% endif %}
+  <div class="legend">{% for s in chart.series %}<span class="legend__i legend__i--{{ s.idx }}">{{ s.label }}</span>{% endfor %}</div>
+</div>

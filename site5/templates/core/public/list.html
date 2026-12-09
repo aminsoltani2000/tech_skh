@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ page_title }}</h1>
+{% include "core/public/_filters.html" %}
+<div class="grid">
+  {% for obj in items %}{% include card_template %}{% empty %}<p>موردی یافت نشد.</p>{% endfor %}
+</div>
+{% include "core/public/_pagination.html" %}
+{% endblock %}

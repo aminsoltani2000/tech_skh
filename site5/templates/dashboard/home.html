@@ -1,0 +1,105 @@
+{% extends "dashboard/base.html" %}
+{% load dash_tags core_tags %}
+{% block title %}نمای کلی{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>سلام، {{ request.user.get_full_name|default:request.user.username }} 👋</h1>
+  <p class="muted">{% if is_admin %}خلاصهٔ وضعیت پرتال، ترافیک و سرور در یک نگاه.{% else %}وضعیت محتوایی که شما ثبت کرده‌اید.{% endif %}</p></div>
+  <div class="page-head__actions">
+    {% for c in cards %}{% if c.can_create and forloop.counter <= 3 %}<a class="btn btn--primary btn--sm" href="{% url 'dashboard:'|add:c.module.url_name|add:'_create' %}"><svg class="ico"><use href="#d-plus"/></svg>{{ c.module.title }}</a>{% endif %}{% endfor %}
+  </div>
+</div>
+
+<section class="kpis">
+  {% if is_admin %}
+  <div class="kpi"><span class="kpi__ico kpi__ico--blue"><svg class="ico"><use href="#d-eye"/></svg></span>
+    <div><small>بازدید امروز</small><b>{{ summary.today_views|fa_num }}</b>
+    {% if summary.views_delta is not None %}<em class="delta {% if summary.views_delta >= 0 %}delta--up{% else %}delta--down{% endif %}"><svg class="ico"><use href="#d-{% if summary.views_delta >= 0 %}up{% else %}down{% endif %}"/></svg>{{ summary.views_delta|abs_val|fa_num }}٪ نسبت به دیروز</em>{% else %}<em class="muted">دیروز دادهای نیست</em>{% endif %}</div></div>
+  <div class="kpi"><span class="kpi__ico kpi__ico--green"><svg class="ico"><use href="#d-users"/></svg></span>
+    <div><small>بازدیدکنندهٔ یکتا امروز</small><b>{{ summary.today_visitors|fa_num }}</b>
+    {% if summary.visitors_delta is not None %}<em class="delta {% if summary.visitors_delta >= 0 %}delta--up{% else %}delta--down{% endif %}"><svg class="ico"><use href="#d-{% if summary.visitors_delta >= 0 %}up{% else %}down{% endif %}"/></svg>{{ summary.visitors_delta|abs_val|fa_num }}٪ نسبت به دیروز</em>{% else %}<em class="muted">دیروز دادهای نیست</em>{% endif %}</div></div>
+  <div class="kpi"><span class="kpi__ico kpi__ico--amber"><svg class="ico"><use href="#d-star"/></svg></span>
+    <div><small>کل بازدید محتوا</small><b>{{ content_views_total|fa_num }}</b><em class="muted">خبر، وبینار، آموزش و ...</em></div></div>
+  {% else %}
+  <div class="kpi"><span class="kpi__ico kpi__ico--blue"><svg class="ico"><use href="#d-file"/></svg></span><div><small>همهٔ محتوای شما</small><b>{{ totals.all|fa_num }}</b></div></div>
+  <div class="kpi"><span class="kpi__ico kpi__ico--green"><svg class="ico"><use href="#d-check"/></svg></span><div><small>منتشرشده</small><b>{{ totals.published|fa_num }}</b></div></div>
+  {% endif %}
+  <div class="kpi"><span class="kpi__ico kpi__ico--rose"><svg class="ico"><use href="#d-clock"/></svg></span>
+    <div><small>در انتظار تأیید</small><b>{{ totals.review|fa_num }}</b><em class="muted">{{ totals.draft|fa_num }} پیش‌نویس</em></div></div>
+  {% if is_admin and sms_credit %}<a class="kpi kpi--link" href="{% url 'dashboard:sms_settings' %}"><span class="kpi__ico kpi__ico--amber"><svg class="ico"><use href="#d-mail"/></svg></span>
+    <div><small>اعتبار پیامک (sms.ir)</small><b>{% if sms_credit.ok %}{{ sms_credit.value|fa_num }}{% else %}—{% endif %}</b><em class="muted">{% if sms_credit.ok %}مشاهدهٔ تنظیمات{% else %}دریافت اعتبار ناموفق بود{% endif %}</em></div></a>{% endif %}
+  {% if is_admin %}<a class="kpi kpi--link" href="{% url 'dashboard:contact_list' %}"><span class="kpi__ico kpi__ico--violet"><svg class="ico"><use href="#d-mail"/></svg></span>
+    <div><small>پیام‌های جدید</small><b>{{ unread_messages|default:0|fa_num }}</b><em class="muted">مشاهدهٔ صندوق</em></div></a>{% endif %}
+</section>
+
+{% if is_admin %}
+<section class="grid-2">
+  <div class="panel">
+    <div class="panel__head"><h2>نیازمند توجه شما</h2>{% if attention %}<span class="badge badge--review">{{ attention|length|fa_num }} مورد</span>{% endif %}</div>
+    {% if attention %}
+    <ul class="attn">{% for a in attention %}
+      <li class="attn--{{ a.level }}"><span class="attn__dot"></span>
+        <div>{% if a.url %}<a href="{{ a.url }}">{{ a.text }}</a>{% else %}{{ a.text }}{% endif %}</div>
+        {% if a.count %}<b>{{ a.count|fa_num }}</b>{% endif %}</li>
+    {% endfor %}</ul>
+    {% else %}<p class="empty">همه‌چیز مرتب است؛ موردی نیاز به اقدام ندارد. ✅</p>{% endif %}
+  </div>
+  <div class="panel">
+    <div class="panel__head"><h2>چه کسی چه کرده؟</h2><a class="link" href="{% url 'dashboard:activity' %}">گزارش کامل ‹</a></div>
+    {% if activity_feed %}
+    <ul class="feed">{% for a in activity_feed %}
+      <li><span class="badge badge--act-{{ a.action }}">{{ a.get_action_display }}</span>
+        <div><b>{{ a.username|default:"—" }}</b> · {{ a.object_repr|default:"—" }}<small class="muted">{{ a.module }}{% if a.module %} · {% endif %}{{ a.created_at|jdatetime }}</small></div></li>
+    {% endfor %}</ul>
+    {% else %}<p class="empty">هنوز فعالیتی ثبت نشده است.</p>{% endif %}
+  </div>
+</section>
+
+<section class="grid-2">
+  <div class="panel">
+    <div class="panel__head"><h2>ترافیک ۱۴ روز اخیر</h2><a class="link" href="{% url 'dashboard:analytics' %}">گزارش کامل ‹</a></div>
+    {% include "dashboard/_chart.html" %}
+  </div>
+  <div class="panel">
+    <div class="panel__head"><h2>وضعیت سرور</h2><a class="link" href="{% url 'dashboard:system' %}">جزئیات ‹</a></div>
+    {% include "dashboard/_gauges.html" %}
+    <p class="muted live-note"><span class="live-dot"></span>به‌روزرسانی زنده هر ۵ ثانیه</p>
+  </div>
+</section>
+{% endif %}
+
+<section class="grid-2">
+  <div class="panel">
+    <div class="panel__head"><h2>پربازدیدترین محتوا</h2></div>
+    {% if top_content %}
+    <ul class="rank">{% for r in top_content %}
+      <li><div class="rank__row"><a href="{{ r.edit_url }}">{{ r.title }}</a><b>{{ r.views|fa_num }}</b></div>
+      <div class="bar"><i style="width:{{ r.pct }}%"></i></div><small class="muted">{{ r.module }}</small></li>
+    {% endfor %}</ul>
+    {% else %}<p class="empty">هنوز محتوای منتشرشده‌ای بازدید نشده است.</p>{% endif %}
+  </div>
+  <div class="panel">
+    <div class="panel__head"><h2>آخرین فعالیت‌ها</h2></div>
+    {% if recent %}
+    <ul class="feed">{% for r in recent %}
+      <li><span class="badge badge--{{ r.status }}">{{ r.status_label }}</span>
+      <div><a href="{{ r.edit_url }}">{{ r.title }}</a><small class="muted">{{ r.module }} · {{ r.updated_at|jdatetime }}</small></div></li>
+    {% endfor %}</ul>
+    {% else %}<p class="empty">هنوز موردی ثبت نشده است.</p>{% endif %}
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel__head"><h2>بخش‌های محتوا</h2></div>
+  <div class="mods">{% for c in cards %}
+    <div class="mod">
+      <div class="mod__head"><span class="mod__ico"><svg class="ico"><use href="#d-{{ c.module.key|mod_icon }}"/></svg></span>
+        <a href="{% url 'dashboard:'|add:c.module.url_name|add:'_list' %}">{{ c.module.title }}</a></div>
+      <div class="mod__num"><b>{{ c.total|fa_num }}</b><small>مورد</small></div>
+      <div class="bar bar--thin" title="{{ c.pct }}٪ منتشرشده"><i style="width:{{ c.pct }}%"></i></div>
+      <div class="mod__foot"><span>{{ c.published|fa_num }} منتشرشده</span>{% if c.review %}<span class="tag-warn">{{ c.review|fa_num }} در انتظار تأیید</span>{% endif %}
+        {% if c.can_create %}<a href="{% url 'dashboard:'|add:c.module.url_name|add:'_create' %}" class="mod__add" title="افزودن"><svg class="ico"><use href="#d-plus"/></svg></a>{% endif %}</div>
+    </div>
+  {% endfor %}</div>
+</section>
+{% endblock %}

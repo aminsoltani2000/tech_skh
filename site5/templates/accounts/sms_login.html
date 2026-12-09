@@ -1,0 +1,19 @@
+{% extends "accounts/sms_base.html" %}
+{% block body %}
+<h1>ورود با پیامک</h1>
+<p>شمارهٔ همراهی را وارد کنید که در حساب شما ثبت شده است؛ کد تأیید پیامک می‌شود.</p>
+<p class="auth__note">اگر به‌تازگی کد گرفته‌اید، دوباره همین شماره را بزنید؛ کد قبلی معتبر می‌ماند و می‌توانید آن را وارد کنید.</p>
+{% if form.non_field_errors %}<div class="alert alert--error" role="alert"><svg class="ico"><use href="#d-alert"/></svg><span>{{ form.non_field_errors }}</span></div>{% endif %}
+<form method="post" novalidate>{% csrf_token %}
+  <div class="fld{% if form.phone.errors %} has-error{% endif %}">
+    <label for="{{ form.phone.id_for_label }}">شمارهٔ همراه</label>
+    <input type="tel" name="{{ form.phone.html_name }}" id="{{ form.phone.id_for_label }}" value="{{ form.phone.value|default:'' }}" inputmode="tel" autocomplete="tel" placeholder="09123456789" autofocus required dir="ltr" style="text-align:left">
+    {% for e in form.phone.errors %}<small class="err">{{ e }}</small>{% endfor %}
+  </div>
+  <button class="btn btn--primary" type="submit"><svg class="ico"><use href="#d-mail"/></svg>ارسال کد</button>
+</form>
+<div class="auth__links">
+  <a href="{% url 'accounts:login' %}">‹ ورود با نام کاربری و گذرواژه</a>
+  <a href="{% url 'core:home' %}">بازگشت به سایت</a>
+</div>
+{% endblock %}

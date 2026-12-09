@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ object.name }}</h1>
+<p class="muted">{{ object.stage.name }}{% if not object.is_active %} · غیرفعال{% endif %}</p>
+{% if object.image %}<img src="{{ object.image.url }}" alt="{{ object.name }}">{% endif %}
+<div>{{ object.description|safe }}</div>
+{% if head_member %}<h2>سرگروه</h2><p>{{ head_member.person.full_name }}{% if head_member.person.show_contact_publicly %} — {{ head_member.person.phone }} {{ head_member.person.email }}{% endif %}</p>{% endif %}
+{% if members %}<h2>اعضا</h2><ul>{% for m in members %}<li>{{ m.person.full_name }} — {{ m.get_role_display }}</li>{% endfor %}</ul>{% endif %}
+{% if object.public_contacts %}<h2>راه‌های ارتباطی</h2><ul>{% for c in object.public_contacts %}<li>{{ c.get_channel_type_display }}: {{ c.value }}</li>{% endfor %}</ul>{% endif %}
+{% if activity.news %}<h2>آخرین اخبار</h2><ul>{% for i in activity.news %}<li><a href="{{ i.get_absolute_url }}">{{ i.title }}</a></li>{% endfor %}</ul><a href="{% url 'news:list' %}?group={{ object.slug }}">همهٔ اخبار</a>{% endif %}
+{% if activity.webinars %}<h2>وبینارها</h2><ul>{% for i in activity.webinars %}<li><a href="{{ i.get_absolute_url }}">{{ i.title }}</a></li>{% endfor %}</ul>{% endif %}
+{% if activity.resources %}<h2>منابع آموزشی</h2><ul>{% for i in activity.resources %}<li><a href="{{ i.get_absolute_url }}">{{ i.title }}</a></li>{% endfor %}</ul>{% endif %}
+{% if activity.contents %}<h2>محتوای آموزشی</h2><ul>{% for i in activity.contents %}<li><a href="{{ i.get_absolute_url }}">{{ i.title }}</a></li>{% endfor %}</ul>{% endif %}
+{% if similar_groups %}<h2>گروه‌های مشابه</h2><ul>{% for g in similar_groups %}<li><a href="{{ g.get_absolute_url }}">{{ g.name }}</a></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

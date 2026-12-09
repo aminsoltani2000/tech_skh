@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ page_title }}</h1>
+{% include "core/public/_filters.html" %}
+<div class="grid">{% for g in items %}
+  <article class="card">{% if g.image %}<img src="{{ g.image.url }}" alt="{{ g.name }}" loading="lazy">{% endif %}
+  <h3><a href="{{ g.get_absolute_url }}">{{ g.name }}</a></h3>
+  <p class="muted">{{ g.stage.name }} · {{ g.member_count }} عضو{% if not g.is_active %} · غیرفعال{% endif %}</p>
+  {% for m in g.head_memberships %}<p class="muted">سرگروه: {{ m.person.full_name }}</p>{% endfor %}</article>
+{% empty %}<p>گروهی یافت نشد.</p>{% endfor %}</div>
+{% include "core/public/_pagination.html" %}
+{% endblock %}

@@ -1,0 +1,21 @@
+{% extends "dashboard/base.html" %}
+{% block title %}ساختار آموزشی{% endblock %}
+{% block content %}
+<p><a href="{% url 'dashboard:curriculum_home' %}">ساختار آموزشی</a> ‹ {{ entity.title }}</p>
+<h1>{{ entity.title }}</h1>
+<form method="get">
+  <input name="q" value="{{ q }}" maxlength="100" placeholder="جستجو">
+  {% for f in filters %}<select name="{{ f.name }}" onchange="this.form.submit()"><option value="">{{ f.label }}</option>
+    {% for v, l in f.choices %}<option value="{{ v }}"{% if v == f.current %} selected{% endif %}>{{ l }}</option>{% endfor %}</select>{% endfor %}
+  <button>اعمال</button>
+</form>
+<p><a class="btn btn--sm" href="{{ create_url }}">+ {{ entity.singular }} جدید</a></p>
+<table><tr>{% for h in headers %}<th>{{ h }}</th>{% endfor %}<th>عملیات</th></tr>
+{% for r in rows %}<tr>{% for c in r.cells %}<td>{{ c }}</td>{% endfor %}
+  <td><a href="{% url 'dashboard:curriculum_edit' entity.key r.obj.pk %}">ویرایش</a>
+      <a href="{% url 'dashboard:curriculum_delete' entity.key r.obj.pk %}">حذف</a>
+      {% if entity.key == "courses" %}<a href="{% url 'dashboard:curriculum_list' 'chapters' %}?course={{ r.obj.pk }}">فصل‌ها</a>{% endif %}
+      {% if entity.key == "chapters" %}<a href="{% url 'dashboard:curriculum_list' 'topics' %}?course={{ r.obj.course_id }}&chapter={{ r.obj.pk }}">مباحث</a>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="{{ headers|length|add:1 }}">موردی نیست.</td></tr>{% endfor %}</table>
+{% include "core/public/_pagination.html" %}
+{% endblock %}

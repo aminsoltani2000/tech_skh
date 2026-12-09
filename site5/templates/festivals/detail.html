@@ -1,0 +1,12 @@
+{% extends "core/public/detail.html" %}
+{% load core_tags %}
+{% block meta %}
+<p>{{ object.get_festival_type_display }} · {{ object.phase.label }}{% if object.academic_year %} · سال تحصیلی {{ object.academic_year }}{% endif %}</p>
+{% if object.organizer %}<p>برگزارکننده: {{ object.organizer }}</p>{% endif %}
+{% if object.submission_deadline %}<p>مهلت ارسال آثار: {{ object.submission_deadline|jdate }}</p>{% endif %}
+{% endblock %}
+{% block extra %}
+  {% if object.registration_url %}<p><a href="{{ object.registration_url }}" rel="noopener nofollow">ثبت‌نام / ارسال اثر</a></p>{% endif %}
+  {% for r in object.published_results %}<section><h2>{{ r.title }}</h2><div>{{ r.body|safe }}</div>
+    <ul>{% for a in r.public_attachments %}<li><a href="{% url 'core:download' a.pk %}">{{ a.title|default:a.original_name }}</a></li>{% endfor %}</ul></section>{% endfor %}
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ page_title }}</h1>
+{% include "core/public/_filters.html" %}
+<div class="grid">{% for o in items %}
+  <article class="card">{% if o.image %}<img src="{{ o.image.url }}" alt="{{ o.name }}" loading="lazy">{% endif %}
+  <h3><a href="{{ o.get_absolute_url }}">{{ o.name }}</a></h3><p class="muted">{{ o.specialty }}</p><p>{{ o.summary }}</p></article>
+{% empty %}<p>موردی یافت نشد.</p>{% endfor %}</div>
+{% include "core/public/_pagination.html" %}
+{% endblock %}

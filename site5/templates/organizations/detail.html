@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load core_tags %}
+{% block content %}
+<h1>{{ object.name }}</h1>
+{% if object.image %}<img src="{{ object.image.url }}" alt="{{ object.name }}">{% endif %}
+<p class="muted">{{ object.specialty }}</p><div>{{ object.description|safe }}</div>
+{% for s in sections %}
+  <section><h2>{{ s.section.title }}</h2>
+  {% if s.section.section_type == "contact" %}
+    <ul>{% for c in object.public_contacts %}<li>{{ c.get_channel_type_display }}: {{ c.value }}</li>{% endfor %}</ul>
+  {% elif s.section.section_type == "system_link" %}
+    {% if object.system_url %}<a href="{{ object.system_url }}" rel="noopener nofollow">{{ object.system_url }}</a>{% endif %}
+  {% else %}
+    <ul>{% for i in s.items %}<li><a href="{{ i.get_absolute_url }}">{{ i.title }}</a></li>{% empty %}<li class="muted">موردی نیست.</li>{% endfor %}</ul>
+  {% endif %}</section>
+{% endfor %}
+{% endblock %}

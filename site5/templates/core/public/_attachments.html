@@ -1,0 +1,40 @@
+{% load core_tags %}{% with media=object.public_attachments|media_items files=object.public_attachments|file_items %}
+{% if media %}
+<section class="media-section" aria-label="فیلم و صوت">
+{% for a in media %}{% if a.kind == "video" %}
+  <figure class="media">
+    <div class="media__frame">
+    {% if a.file %}
+      <video controls preload="metadata" playsinline>
+        <source src="{{ a.file.url }}">
+        <a href="{{ a.file.url }}" download>دریافت فیلم</a>
+      </video>
+    {% else %}{% with e=a.external_url|embed_url %}{% if e %}
+      <iframe src="{{ e }}" title="{{ a.title|default:'ویدئو' }}" loading="lazy" allowfullscreen
+              referrerpolicy="strict-origin-when-cross-origin"
+              sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"></iframe>
+    {% else %}<p><a href="{{ a.external_url }}" rel="noopener nofollow">پخش فیلم در سایت مبدأ</a></p>{% endif %}{% endwith %}
+    {% endif %}
+    </div>
+    {% if a.title or a.caption %}<figcaption>{% if a.title %}<strong>{{ a.title }}</strong>{% endif %}{% if a.caption %} {{ a.caption }}{% endif %}</figcaption>{% endif %}
+  </figure>
+{% else %}
+  <figure class="media media--audio">
+    {% if a.file %}<audio controls preload="metadata" src="{{ a.file.url }}"></audio>
+    {% else %}<p><a href="{{ a.external_url }}" rel="noopener nofollow">{{ a.title|default:"پخش صوت" }}</a></p>{% endif %}
+    {% if a.title or a.caption %}<figcaption>{% if a.title %}<strong>{{ a.title }}</strong>{% endif %}{% if a.caption %} {{ a.caption }}{% endif %}</figcaption>{% endif %}
+  </figure>
+{% endif %}{% endfor %}
+</section>
+{% endif %}
+{% if files %}
+<section><h2>پیوست‌ها</h2><ul>
+{% for a in files %}
+  <li>
+    {% if a.kind == "image" %}<img src="{{ a.file.url }}" alt="{{ a.title|default:a.caption }}" loading="lazy">
+    {% else %}<a href="{% url 'core:download' a.pk %}"{% if a.external_url %} rel="noopener nofollow"{% endif %}>{{ a.title|default:a.original_name|default:"دریافت" }}</a>
+      <span class="muted">({{ a.get_kind_display }}{% if a.role != "general" %} · {{ a.get_role_display }}{% endif %})</span>{% endif %}
+  </li>
+{% endfor %}</ul></section>
+{% endif %}
+{% endwith %}

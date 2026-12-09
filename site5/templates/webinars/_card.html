@@ -1,0 +1,21 @@
+{% load core_tags %}
+{% with phase=obj.phase.value %}
+<article class="web{% if phase == 'live' %} web--live{% endif %}">
+  <div class="web__date" aria-hidden="true"><span class="web__day">{{ obj.starts_at|jday }}</span><span class="web__month">{{ obj.starts_at|jmonth }}</span></div>
+  <div class="web__body">
+    <h3 class="web__title"><a href="{{ obj.get_absolute_url }}">{{ obj.title }}</a></h3>
+    <div class="web__meta">
+      <span><svg class="ico"><use href="#i-clock"/></svg>{{ obj.starts_at|jtime }} تا {{ obj.ends_at|jtime }}</span>
+      <span><svg class="ico"><use href="#i-building"/></svg>{{ obj.get_execution_level_display }}</span>
+      {% if obj.people %}<span><svg class="ico"><use href="#i-users"/></svg>{{ obj.people.0.person.full_name }}</span>{% endif %}
+    </div>
+    <div class="web__foot">
+      {% if phase == "live" %}<span class="badge badge--live"><i class="dot-live"></i> در حال برگزاری</span>
+        <a class="btn btn--sm" href="{{ obj.get_absolute_url }}">مشاهده</a>
+      {% elif phase == "canceled" %}<span class="badge badge--soft">لغو شد</span>
+      {% elif phase == "finished" %}<span class="badge badge--soft">برگزارشده</span><a class="more" href="{{ obj.get_absolute_url }}">جزئیات</a>
+      {% else %}<a class="btn btn--sm" href="{{ obj.get_absolute_url }}">جزئیات و ثبت‌نام</a>{% endif %}
+    </div>
+  </div>
+</article>
+{% endwith %}
