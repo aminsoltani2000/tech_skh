@@ -1,8 +1,0 @@
-{% extends "base.html" %}
-{% block content %}
-<h1>جستجو</h1>
-<form method="get">{{ form.as_div }}<button>جستجو</button></form>
-{% if q %}{% for title, items in results.items %}
-  <section><h2>{{ title }}</h2><ul>{% for i in items %}<li><a href="{{ i.get_absolute_url }}">{{ i.title }}</a></li>{% empty %}<li class="muted">نتیجه‌ای نیست.</li>{% endfor %}</ul></section>
-{% endfor %}{% endif %}
-{% endblock %}

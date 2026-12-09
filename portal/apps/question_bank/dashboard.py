@@ -1,6 +1,5 @@
 from django.core.exceptions import ValidationError
 
-from apps.accounts.models import Role
 from apps.core.forms import AttachmentFormSet
 from apps.dashboard.registry import Module, register
 
@@ -24,5 +23,4 @@ register(Module(
     key="question-bank", model=Question, title="بانک سؤالات", form_class=QuestionForm,
     formsets=[("options", OptionFormSet), ("attachments", AttachmentFormSet)],
     search_fields=("text", "source"), select_related=("course__stage",), extra_validation=validate_options,
-    visible_roles=(Role.ADMIN, Role.AUTHOR, Role.GROUP_HEAD), create_roles=(Role.ADMIN, Role.AUTHOR, Role.GROUP_HEAD),
 ))

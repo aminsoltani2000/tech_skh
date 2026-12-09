@@ -29,6 +29,10 @@ def pub(**kw):
     return {"status": PublishStatus.PUBLISHED, "published_at": past(), **kw}
 
 
+# بخش‌های محتوایی که در تست‌ها به همکار داده می‌شود (معادل نویسنده/سرگروهِ قبلی)
+CONTENT_PERMS = ("news", "webinars", "teacher-resources", "educational-content", "question-bank", "festivals", "reports")
+
+
 def mgmt(prefix, total=0, initial=0):
     """فیلدهای Management Form برای POSTِ formset."""
     return {
@@ -45,9 +49,9 @@ class BaseTestCase(TestCase):
         cls.grade = Grade.objects.create(stage=cls.stage, name="دهم")
         cls.admin = User.objects.create_user("admin1", password=PW, role=Role.ADMIN)
         cls.viewer = User.objects.create_user("viewer1", password=PW)
-        cls.author1 = User.objects.create_user("author1", password=PW, role=Role.AUTHOR)
-        cls.author2 = User.objects.create_user("author2", password=PW, role=Role.AUTHOR)
-        cls.head = User.objects.create_user("head1", password=PW, role=Role.GROUP_HEAD)
+        cls.author1 = User.objects.create_user("author1", password=PW, role=Role.STAFF, module_perms=list(CONTENT_PERMS))
+        cls.author2 = User.objects.create_user("author2", password=PW, role=Role.STAFF, module_perms=list(CONTENT_PERMS))
+        cls.head = User.objects.create_user("head1", password=PW, role=Role.STAFF, module_perms=[*CONTENT_PERMS, "educational-groups"])
         cls.group_a = Group.objects.create(name="گروه الف", stage=cls.stage, **pub())
         cls.group_b = Group.objects.create(name="گروه ب", stage=cls.stage, **pub())
         cls.head_person = Person.objects.create(first_name="سر", last_name="گروه", user=cls.head)

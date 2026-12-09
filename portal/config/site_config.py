@@ -78,7 +78,7 @@ _SITE = {
     },
     # ── کلیدهای روشن/خاموش‌کردن قابلیت‌ها (Feature Flags) ───
     "features": {
-        "user_registration": True,
+        "user_registration": False,  # بیننده‌ها حساب ندارند؛ همکاران را مدیر می‌سازد
         "search": True,
         "view_counter": True,
         "contact_form": True,

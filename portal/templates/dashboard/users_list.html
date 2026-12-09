@@ -3,7 +3,7 @@
 {% block title %}کاربران{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>کاربران</h1><p class="muted">{{ total_users|fa_num }} کاربر · نقش هر کاربر دسترسی او را تعیین می‌کند. برای کنار گذاشتن موقت، حساب را غیرفعال کنید تا سابقه حفظ شود.</p></div>
+  <div><h1>کاربران</h1><p class="muted">{{ total_users|fa_num }} کاربر · مدیر سایت همه‌چیز دارد؛ دسترسی همکاران پنل را تیک‌های هر کاربر تعیین می‌کند. برای کنار گذاشتن موقت، حساب را غیرفعال کنید تا سابقه حفظ شود.</p></div>
   <div class="page-head__actions"><a class="btn btn--primary" href="{% url 'dashboard:users_create' %}"><svg class="ico"><use href="#d-plus"/></svg>کاربر جدید</a></div>
 </div>
 <div class="tabs" role="tablist">
@@ -24,11 +24,12 @@
     <button name="action" value="activate" class="btn btn--sm btn--ok" data-confirm="حساب‌های انتخاب‌شده فعال شوند؟">فعال‌کردن</button>
     <button name="action" value="deactivate" class="btn btn--sm btn--ghost" data-confirm="حساب‌های انتخاب‌شده غیرفعال شوند؟ دیگر نمی‌توانند وارد شوند.">غیرفعال‌کردن</button>
   </div>
-  <div class="table-wrap"><table class="tbl"><thead><tr><th class="col-check"><input type="checkbox" data-check-all aria-label="انتخاب همه"></th><th>کاربر</th><th>نقش</th><th>وضعیت</th><th class="hide-m">آخرین ورود</th><th class="hide-m">عضویت</th><th class="col-actions">عملیات</th></tr></thead><tbody>
+  <div class="table-wrap"><table class="tbl"><thead><tr><th class="col-check"><input type="checkbox" data-check-all aria-label="انتخاب همه"></th><th>کاربر</th><th>نوع و دسترسی</th><th class="hide-m">روش ورود</th><th>وضعیت</th><th class="hide-m">آخرین ورود</th><th class="hide-m">عضویت</th><th class="col-actions">عملیات</th></tr></thead><tbody>
   {% for u in users %}<tr>
     <td class="col-check"><input type="checkbox" name="ids" value="{{ u.pk }}" data-check aria-label="انتخاب"></td>
-    <td class="cell-title"><span class="avatar avatar--sm" aria-hidden="true">{{ u.username|slice:':1'|upper }}</span><div><a class="title-link" href="{% url 'dashboard:users_edit' u.pk %}">{{ u.get_full_name|default:u.username }}</a>{% if u.pk == request.user.pk %} <span class="flag">شما</span>{% endif %}<small class="muted ltr">{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}{% if u.phone %} · {{ u.phone }}{% endif %}</small></div></td>
-    <td><span class="badge badge--role-{{ u.role }}">{{ u.get_role_display }}</span></td>
+    <td class="cell-title"><span class="avatar avatar--sm" aria-hidden="true">{{ u.username|slice:':1'|upper }}</span><div><a class="title-link" href="{% url 'dashboard:users_edit' u.pk %}">{{ u.get_full_name|default:u.username }}</a>{% if u.pk == request.user.pk %} <span class="flag">شما</span>{% endif %}{% if u.title %}<small>{{ u.title }}</small>{% endif %}<small class="muted ltr">{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}{% if u.phone %} · {{ u.phone }}{% endif %}</small></div></td>
+    <td><span class="badge badge--role-{{ u.role }}">{{ u.get_role_display }}</span>{% if u.role == "staff" %}<small class="muted">{{ u.module_perms|length|fa_num }} بخش{% if u.can_publish %} · انتشار مستقیم{% endif %}</small>{% endif %}</td>
+    <td class="hide-m muted">{{ u.login_method_label }}</td>
     <td>{% if u.is_active %}<span class="badge badge--published">فعال</span>{% else %}<span class="badge badge--archived">غیرفعال</span>{% endif %}</td>
     <td class="hide-m muted">{% if u.last_login %}{{ u.last_login|jdatetime }}{% else %}—{% endif %}</td>
     <td class="hide-m muted">{{ u.date_joined|jdate }}</td>
@@ -37,7 +38,7 @@
       {% if u.is_active %}<a class="icon-btn" href="{% url 'dashboard:users_link' u.pk %}" title="لینک بازنشانی گذرواژه"><svg class="ico"><use href="#d-key"/></svg></a>{% endif %}
       {% if u.pk != request.user.pk %}<a class="icon-btn icon-btn--danger" href="{% url 'dashboard:users_delete' u.pk %}" title="حذف"><svg class="ico"><use href="#d-trash"/></svg></a>{% endif %}
     </div></td>
-  </tr>{% empty %}<tr><td colspan="7" class="empty">{% if q or current_role or current_state %}کاربری با این فیلتر پیدا نشد.{% else %}کاربری ثبت نشده است.{% endif %}</td></tr>{% endfor %}
+  </tr>{% empty %}<tr><td colspan="8" class="empty">{% if q or current_role or current_state %}کاربری با این فیلتر پیدا نشد.{% else %}کاربری ثبت نشده است.{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
 </form>
 {% include "core/public/_pagination.html" %}

@@ -75,8 +75,15 @@ def sms_login_enabled():
 
 
 def user_allowed(cfg, user):
-    """بیننده همیشه؛ نقش‌های داشبوردی فقط اگر مدیر اجازه داده باشد."""
-    return bool(user and user.is_active and (cfg.allow_staff_roles or not user.has_dashboard_access))
+    """
+    ورود با پیامک مجاز است برای:
+      * هر کاربری که «گذرواژه ندارد» (مدیر هنگام ساخت حساب گذرواژه نداده و فقط شمارهٔ همراه ثبت کرده)؛
+      * کاربر بدون دسترسی داشبورد؛
+      * کاربر پنل که گذرواژه هم دارد، فقط اگر مدیر در تنظیمات پیامک اجازه داده باشد.
+    """
+    if not (user and user.is_active):
+        return False
+    return bool(cfg.allow_staff_roles or not user.has_dashboard_access or not user.has_usable_password())
 
 
 def request_code(phone):

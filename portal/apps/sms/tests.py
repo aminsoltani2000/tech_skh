@@ -186,8 +186,26 @@ class SmsLoginTests(TestCase):
             self.client.post("/accounts/login/sms/verify/", {"code": bad})
         self.assertEqual(self.client.get("/accounts/login/sms/verify/").status_code, 200)
 
+    def test_phone_only_staff_logs_in_with_code_and_lands_in_dashboard(self):
+        u = User.objects.create_user("nopw2", phone="09123334444", role=Role.STAFF, module_perms=["news"])
+        u.set_unusable_password()
+        u.save()
+        self._request("09123334444")
+        resp = self.client.post("/accounts/login/sms/verify/", {"code": self.sent["code"]})
+        self.assertRedirects(resp, "/dashboard/", fetch_redirect_response=False)
+        self.assertEqual(self.client.get("/dashboard/news/").status_code, 200)
+        self.assertEqual(self.client.get("/dashboard/webinars/").status_code, 403)  # فقط بخش تیک‌خورده
+
+    def test_user_without_password_can_always_use_sms(self):
+        """کاربری که مدیر برایش گذرواژه نگذاشته (فقط شمارهٔ همراه) حتی در نقش همکار پنل با پیامک وارد می‌شود."""
+        u = User.objects.create_user("nopw1", phone="09122222222", role=Role.STAFF, module_perms=["news"])
+        u.set_unusable_password()
+        u.save()
+        self._request("09122222222")
+        self.send.assert_called_once()
+
     def test_staff_roles_blocked_unless_allowed(self):
-        User.objects.create_user("auth1", password=PW, phone="09121111111", role=Role.AUTHOR)
+        User.objects.create_user("auth1", password=PW, phone="09121111111", role=Role.STAFF, module_perms=["news"])
         self._request("09121111111")
         self.send.assert_not_called()
         cache.clear()

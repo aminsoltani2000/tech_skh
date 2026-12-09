@@ -79,12 +79,21 @@ class ObjectLevelPermissionTests(BaseTestCase):
         self.n2.refresh_from_db()
         self.assertNotEqual(self.n2.title, "هک")
 
-    def test_head_manages_own_group_content_only(self):
+    def test_staff_never_gets_other_peoples_content_via_group(self):
+        """محدودیتی بین گروه‌ها نیست و عضویت در گروه هم دسترسی به محتوای دیگران نمی‌دهد: هر همکار فقط محتوای خودش."""
         self.login(self.head)
-        self.assertEqual(self.client.get(self.edit(self.n_a)).status_code, 200)
+        self.assertEqual(self.client.get(self.edit(self.n_a)).status_code, 404)
         self.assertEqual(self.client.get(self.edit(self.n_b)).status_code, 404)
-        titles = {r["obj"].title for r in self.client.get("/dashboard/news/").context["rows"]}
-        self.assertEqual(titles, {self.n_a.title})
+        self.assertEqual(list(self.client.get("/dashboard/news/").context["rows"]), [])
+        mine = self.news(9, status=PublishStatus.DRAFT, published_at=None, created_by=self.head)
+        self.assertEqual(self.client.get(self.edit(mine)).status_code, 200)
+
+    def test_staff_can_put_content_under_any_group(self):
+        """سرگروه شیمی می‌تواند با هر نام گروهی محتوا بگذارد (بدون محدودیت میان گروه‌ها)."""
+        self.login(self.head)
+        resp = self.client.post("/dashboard/news/create/", news_post("با گروه ب", groups=[self.group_b.pk]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(list(News.objects.get(title="با گروه ب").groups.all()), [self.group_b])
 
     def test_author_cannot_edit_after_publish(self):
         self.n1.status = PublishStatus.PUBLISHED
@@ -98,12 +107,12 @@ class ObjectLevelPermissionTests(BaseTestCase):
         for n in (self.n1, self.n2, self.n_a, self.n_b):
             self.assertEqual(self.client.get(self.edit(n)).status_code, 200)
 
-    def test_group_head_edits_only_own_group_with_limited_fields(self):
+    def test_group_intro_permission_edits_any_group_with_limited_fields(self):
         self.login(self.head)
         self.assertEqual(self.client.get("/dashboard/educational-groups/").status_code, 200)
-        rows = [r["obj"] for r in self.client.get("/dashboard/educational-groups/").context["rows"]]
-        self.assertEqual(rows, [self.group_a])
-        self.assertEqual(self.client.get(f"/dashboard/educational-groups/{self.group_b.pk}/edit/").status_code, 404)
+        rows = {r["obj"] for r in self.client.get("/dashboard/educational-groups/").context["rows"]}
+        self.assertEqual(rows, {self.group_a, self.group_b})
+        self.assertEqual(self.client.get(f"/dashboard/educational-groups/{self.group_b.pk}/edit/").status_code, 200)
         data = {"summary": "معرفی تازه", "description": "<p>x</p>", "name": "نام هک‌شده", "status": "archived", **mgmt("contacts")}
         resp = self.client.post(f"/dashboard/educational-groups/{self.group_a.pk}/edit/", data)
         self.assertEqual(resp.status_code, 302)
@@ -404,11 +413,11 @@ class AdvancedPanelTests(BaseTestCase):
         from apps.accounts.models import User
 
         self.login(self.admin)
-        data = {"username": "newbie", "first_name": "", "last_name": "", "email": "", "phone": "", "role": "author",
-                "is_active": "on", "password1": "Zx9-strong-pass-77", "password2": "Zx9-strong-pass-77"}
+        data = {"username": "newbie", "first_name": "نو", "last_name": "کاربر", "email": "", "phone": "", "role": "staff",
+                "module_perms": ["news"], "is_active": "on", "password1": "Zx9-strong-pass-77", "password2": "Zx9-strong-pass-77"}
         self.assertEqual(self.client.post("/dashboard/users/create/", data).status_code, 302)
         self.assertTrue(User.objects.get(username="newbie").check_password("Zx9-strong-pass-77"))
-        bad = {"username": "admin1", "role": "author", "is_active": "on", "password1": "", "password2": ""}
+        bad = {"username": "admin1", "first_name": "م", "last_name": "د", "role": "staff", "module_perms": ["news"], "is_active": "on", "password1": "", "password2": ""}
         r = self.client.post(f"/dashboard/users/{self.admin.pk}/edit/", bad)
         self.assertEqual(r.status_code, 400)
         self.admin.refresh_from_db()
@@ -416,7 +425,7 @@ class AdvancedPanelTests(BaseTestCase):
 
     def test_new_user_requires_password(self):
         self.login(self.admin)
-        r = self.client.post("/dashboard/users/create/", {"username": "nopass", "role": "viewer", "is_active": "on"})
+        r = self.client.post("/dashboard/users/create/", {"username": "nopass", "first_name": "ب", "last_name": "گ", "role": "staff", "module_perms": ["news"], "is_active": "on"})
         self.assertEqual(r.status_code, 400)
 
     def test_password_change(self):

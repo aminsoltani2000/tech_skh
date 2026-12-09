@@ -723,7 +723,10 @@ class UserFormView(AdminOnlyMixin, TemplateView):
         return get_object_or_404(User, pk=pk) if pk else None
 
     def render(self, form, user, status=200):
+        from apps.sms.services import sms_login_enabled
+
         ctx = self.get_context_data(form=form, edited=user, is_new=user is None, is_self=bool(user and user.pk == self.request.user.pk))
+        ctx["sms_ready"] = sms_login_enabled()
         ctx["error_list"] = [
             {"label": str(form.fields[n].label), "message": " ".join(e), "anchor": f"id_{n}"}
             for n, e in form.errors.items() if n in form.fields
@@ -743,6 +746,7 @@ class UserFormView(AdminOnlyMixin, TemplateView):
             was_new = user is None
             summary = "" if was_new else activity.changes(form)
             invite = bool(form.cleaned_data.get("invite"))
+            sms_only = bool(form.sms_only)
             try:
                 saved = form.save()
             except Exception:  # noqa: BLE001
@@ -752,12 +756,23 @@ class UserFormView(AdminOnlyMixin, TemplateView):
                 form.add_error(None, "ذخیرهٔ کاربر ناموفق بود و چیزی تغییر نکرد. دوباره تلاش کنید.")
                 return self.render(form, user, status=400)
             detail = ("نقش: " + saved.get_role_display()) if was_new else summary
+            if was_new and saved.title:
+                detail += f" · {saved.title}"
+            if was_new and sms_only:
+                detail += " · ورود با پیامک"
             if was_new and invite:
                 detail += " · با لینک دعوت"
             activity.log(request.user, activity.A.CREATE if was_new else activity.A.UPDATE, saved, module="کاربران", detail=detail)
             if saved.pk == request.user.pk and form.cleaned_data.get("password1"):
                 update_session_auth_hash(request, saved)  # با تغییر گذرواژهٔ خودتان از سامانه بیرون نمی‌افتید
             messages.success(request, f"کاربر «{saved}» {'ایجاد و ذخیره' if was_new else 'ذخیره'} شد.")
+            if sms_only:
+                from apps.sms.services import sms_login_enabled
+
+                if saved.phone and sms_login_enabled():
+                    messages.info(request, f"«{saved}» گذرواژه ندارد و با شمارهٔ {saved.phone} و کد پیامکی وارد می‌شود.")
+                elif saved.phone:
+                    messages.warning(request, "این کاربر فقط با پیامک وارد می‌شود، اما «ورود با پیامک» هنوز فعال/تنظیم نشده است؛ از منوی «پیامک» آن را تنظیم کنید.")
             if invite:
                 return redirect(reverse("dashboard:users_link", args=[saved.pk]) + "?invite=1")
             return redirect(reverse("dashboard:users_list"))

@@ -1,6 +1,13 @@
-from django.test import TestCase
+from django.conf import settings
+from django.test import TestCase, override_settings
 
 from .models import Role, User
+
+
+def _with_registration(on):
+    cfg = {k: (dict(v) if hasattr(v, "items") else v) for k, v in settings.SITE_CONFIG.items()}
+    cfg["features"] = {**cfg["features"], "user_registration": on}
+    return cfg
 
 
 class UserRoleTests(TestCase):
@@ -25,6 +32,14 @@ class UserRoleTests(TestCase):
         u.refresh_from_db()
         self.assertFalse(u.is_staff or u.is_superuser)
 
+    def test_staff_gets_dashboard_only_for_ticked_modules(self):
+        u = User.objects.create_user("st1", password="x" * 12, role=Role.STAFF, module_perms=["news"])
+        self.assertTrue(u.has_dashboard_access and not u.has_panel_access and not u.is_staff)
+        self.assertTrue(u.can_use_module("news"))
+        self.assertFalse(u.can_use_module("webinars"))
+        u.is_active = False
+        self.assertFalse(u.can_use_module("news") or u.has_dashboard_access)
+
     def test_blank_phone_is_stored_as_null(self):
         a = User.objects.create_user("a", password="x" * 12, phone="")
         b = User.objects.create_user("b", password="x" * 12, phone="")
@@ -37,6 +52,7 @@ class AuthViewsTests(TestCase):
         from django.core.cache import cache
         cache.clear()
 
+    @override_settings(SITE_CONFIG=_with_registration(True))
     def test_register_creates_viewer_even_if_role_posted(self):
         resp = self.client.post("/accounts/register/", {
             "username": "newbie", "password1": "Str0ng-pass-99x", "password2": "Str0ng-pass-99x",
@@ -47,6 +63,12 @@ class AuthViewsTests(TestCase):
         self.assertEqual(u.role, Role.VIEWER)
         self.assertFalse(u.is_staff or u.is_superuser)
 
+    def test_registration_is_closed_by_default(self):
+        """بیننده‌ها حساب ندارند؛ ثبت‌نام عمومی پیش‌فرض بسته است و همکاران را مدیر می‌سازد."""
+        self.assertEqual(self.client.get("/accounts/register/").status_code, 404)
+        self.assertEqual(self.client.post("/accounts/register/", {"username": "z"}).status_code, 404)
+
+    @override_settings(SITE_CONFIG=_with_registration(True))
     def test_weak_password_rejected(self):
         resp = self.client.post("/accounts/register/", {"username": "x1", "password1": "12345678", "password2": "12345678"})
         self.assertEqual(resp.status_code, 200)

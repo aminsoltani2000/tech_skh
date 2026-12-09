@@ -1,9 +1,0 @@
-{% extends "base.html" %}
-{% block main %}
-<header class="page-head"><div class="wrap">
-  <p class="crumbs"><a href="{% url 'core:home' %}">صفحهٔ اصلی</a> / {{ page.title }}</p>
-  <h1>{{ page.title }}</h1>
-  {% if page.lead %}<p class="page-lead">{{ page.lead }}</p>{% endif %}
-</div></header>
-<div class="wrap"><section class="section"><div class="prose">{{ page.body|safe }}</div></section></div>
-{% endblock %}

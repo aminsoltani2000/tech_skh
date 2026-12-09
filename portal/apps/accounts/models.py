@@ -7,25 +7,26 @@ from apps.core.validators import AllowedFileType, iran_mobile_validator
 
 class Role(models.TextChoices):
     """
-    نقش‌های سامانه (تنها منبع حقیقت دسترسی):
-      ADMIN      = مدیر (دسترسی کامل)
-      AUTHOR     = نویسنده (ثبت محتوا و ویرایش پیش‌نویس‌های خودش؛ انتشار با مدیر)
-      GROUP_HEAD = سرگروه (مثل نویسنده + مدیریت محتوای گروه‌هایی که سرگروه فعالشان است)
-      VIEWER     = کاربر بیننده (ورود به سایت و دیدن محتوای «فقط کاربران واردشده»، بدون داشبورد)
+    نوع حساب (تنها دو نوع واقعی دارد؛ تفاوت همکاران را «دسترسی‌های تیک‌خورده» تعیین می‌کند):
+      ADMIN  = مدیر سایت (دسترسی کامل)
+      STAFF  = همکار پنل (نویسنده، سرگروه درس، مسئول گواهی، ...): فقط بخش‌هایی که مدیر برایش تیک زده
+      VIEWER = قدیمی: حساب فقط‌ورود. بیننده‌های عادی سایت اصلاً حساب ندارند و صفحه‌های عمومی را می‌بینند.
 
-    افزودن نقش جدید: یک مقدار اینجا، سپس ROLES_WITH_DASHBOARD_ACCESS و قواعد core/permissions.py.
+    «عنوان» (مثلاً سرگروه شیمی) فقط یک برچسب نمایشی است و دسترسی نمی‌دهد.
     """
 
-    ADMIN = "admin", "مدیر"
-    AUTHOR = "author", "نویسنده"
-    GROUP_HEAD = "group_head", "سرگروه"
-    VIEWER = "viewer", "کاربر بیننده"
+    ADMIN = "admin", "مدیر سایت"
+    STAFF = "staff", "همکار پنل"
+    VIEWER = "viewer", "فقط ورود (قدیمی)"
 
+
+# نقش‌هایی که در فرم ساخت/ویرایش کاربر انتخاب می‌شوند (VIEWER فقط برای حساب‌های قدیمی می‌ماند)
+ASSIGNABLE_ROLES = (Role.ADMIN, Role.STAFF)
 
 # ورود به پنل Django Admin و دیدن محتوای «فقط مدیران»
 ROLES_WITH_PANEL_ACCESS = frozenset({Role.ADMIN})
-# ورود به «داشبورد مدیریت محتوا» (/dashboard/)؛ دامنهٔ دقیق هر نقش در core/permissions.py
-ROLES_WITH_DASHBOARD_ACCESS = frozenset({Role.ADMIN, Role.AUTHOR, Role.GROUP_HEAD})
+# ورود به «داشبورد مدیریت محتوا» (/dashboard/)؛ بخش‌های قابل‌دیدن در core/permissions.py
+ROLES_WITH_DASHBOARD_ACCESS = frozenset({Role.ADMIN, Role.STAFF})
 
 
 class UserManager(DjangoUserManager):
@@ -38,6 +39,18 @@ class User(AbstractUser):
     role = models.CharField("نقش", max_length=10, choices=Role.choices, default=Role.VIEWER, db_index=True)
     phone = models.CharField(
         "شمارهٔ همراه", max_length=11, unique=True, null=True, blank=True, validators=[iran_mobile_validator]
+    )
+    title = models.CharField(
+        "عنوان / سمت", max_length=100, blank=True,
+        help_text="فقط برای نمایش و شناخت؛ مثلاً «سرگروه شیمی» یا «مسئول گواهی». دسترسی را تیک‌ها تعیین می‌کنند.",
+    )
+    module_perms = models.JSONField(
+        "بخش‌های مجاز", default=list, blank=True,
+        help_text="کلید بخش‌های داشبورد که این همکار می‌تواند در آن‌ها کار کند (فقط برای «همکار پنل»).",
+    )
+    can_publish = models.BooleanField(
+        "انتشار مستقیم", default=False,
+        help_text="اگر روشن باشد، محتوای خودش را بدون تأیید مدیر منتشر می‌کند.",
     )
     avatar = models.ImageField(
         "تصویر پروفایل", upload_to=upload_to_uuid, blank=True, validators=[AllowedFileType("image")]
@@ -61,6 +74,24 @@ class User(AbstractUser):
         return self.is_active and self.role in ROLES_WITH_DASHBOARD_ACCESS
 
     @property
+    def is_staff_role(self):
+        return self.role == Role.STAFF
+
+    @property
+    def allowed_modules(self):
+        """کلید بخش‌های مجاز همکار (برای مدیر: همه، جداگانه در permissions بررسی می‌شود)."""
+        return frozenset(self.module_perms or ())
+
+    def can_use_module(self, key):
+        return self.is_active and self.role == Role.STAFF and key in self.allowed_modules
+
+    @property
+    def login_method_label(self):
+        if self.has_usable_password():
+            return "گذرواژه" + (" + پیامک" if self.phone else "")
+        return "پیامک" if self.phone else "—"
+
+    @property
     def has_panel_access(self):
         return self.is_active and self.role in ROLES_WITH_PANEL_ACCESS
 
@@ -81,6 +112,8 @@ class User(AbstractUser):
     def save(self, *args, **kwargs):
         self._sync_permission_flags()
         self.phone = self.phone or None  # '' → NULL (برای یکتایی)
+        if not isinstance(self.module_perms, list):
+            self.module_perms = []
         if (update_fields := kwargs.get("update_fields")) is not None:
             kwargs["update_fields"] = {*update_fields, "is_staff", "is_superuser", "role"}
         super().save(*args, **kwargs)

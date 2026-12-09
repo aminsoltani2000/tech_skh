@@ -40,7 +40,7 @@ class ActivityDetailTests(BaseTestCase):
         u = User.objects.create_user("target1", password=PW)
         self.login(self.admin)
         self.client.post(reverse("dashboard:users_edit", args=[u.pk]), {
-            "username": "target1", "first_name": "علی", "last_name": "", "email": "", "phone": "", "role": "viewer",
+            "username": "target1", "first_name": "علی", "last_name": "رضایی", "email": "", "phone": "", "role": "viewer",
             "is_active": "on", "password1": "Brand-new-pass-777", "password2": "Brand-new-pass-777"})
         row = acts(action="update", module="کاربران").latest("id")
         self.assertIn("گذرواژه", row.detail)
@@ -212,7 +212,7 @@ class FormUxTests(BaseTestCase):
 
 class UserManagementTests(BaseTestCase):
     def user_post(self, **kw):
-        base = {"username": "newbie", "first_name": "نو", "last_name": "کاربر", "email": "", "phone": "", "role": "author", "is_active": "on"}
+        base = {"username": "newbie", "first_name": "نو", "last_name": "کاربر", "email": "", "phone": "", "role": "staff", "module_perms": ["news"], "is_active": "on"}
         base.update(kw)
         return base
 
@@ -249,7 +249,7 @@ class UserManagementTests(BaseTestCase):
         self.assertContains(again, "این لینک معتبر نیست")
 
     def test_link_page_get_is_confirm_only_and_post_logs(self):
-        u = User.objects.create_user("forgot1", password=PW, role=Role.AUTHOR)
+        u = User.objects.create_user("forgot1", password=PW, role=Role.STAFF)
         self.login(self.admin)
         r = self.client.get(reverse("dashboard:users_link", args=[u.pk]))
         self.assertNotContains(r, "/accounts/reset/")
@@ -272,7 +272,7 @@ class UserManagementTests(BaseTestCase):
         self.assertEqual(self.client.post(reverse("dashboard:users_bulk"), {"action": "deactivate", "ids": [u.pk]}).status_code, 403)
 
     def test_delete_user_keeps_content(self):
-        u = User.objects.create_user("gone1", password=PW, role=Role.AUTHOR)
+        u = User.objects.create_user("gone1", password=PW, role=Role.STAFF)
         n = self.news(1, created_by=u)
         self.login(self.admin)
         self.assertContains(self.client.get(reverse("dashboard:users_delete", args=[u.pk])), "حذف کاربر")
@@ -299,22 +299,22 @@ class UserManagementTests(BaseTestCase):
         """دفاع در عمق: حتی بدون مدیر دیگرِ فعالِ عامل، تنها مدیر فعال تنزل/غیرفعال نمی‌شود."""
         from .forms import UserForm
 
-        data = self.user_post(username="admin1", first_name="", last_name="", role="author")
+        data = self.user_post(username="admin1", role="staff")
         form = UserForm(data, instance=self.admin, acting_user=None)
         self.assertFalse(form.is_valid())
         self.assertIn("آخرین مدیر فعال", " ".join(form.errors["role"]))
-        data = self.user_post(username="admin1", first_name="", last_name="", role="admin")
+        data = self.user_post(username="admin1", role="admin")
         data.pop("is_active")
         form = UserForm(data, instance=self.admin, acting_user=None)
         self.assertFalse(form.is_valid())
         self.assertIn("آخرین مدیر فعال", " ".join(form.errors["is_active"]))
         User.objects.create_user("admin2", password=PW, role=Role.ADMIN)
-        form = UserForm(self.user_post(username="admin1", first_name="", last_name="", role="author"), instance=self.admin, acting_user=None)
+        form = UserForm(self.user_post(username="admin1", role="staff"), instance=self.admin, acting_user=None)
         self.assertTrue(form.is_valid())  # مدیر فعال دیگری هست
 
     def test_bulk_deactivate_skips_self_and_last_admin(self):
-        u1 = User.objects.create_user("b1", password=PW, role=Role.AUTHOR)
-        u2 = User.objects.create_user("b2", password=PW, role=Role.AUTHOR)
+        u1 = User.objects.create_user("b1", password=PW, role=Role.STAFF)
+        u2 = User.objects.create_user("b2", password=PW, role=Role.STAFF)
         self.login(self.admin)
         r = self.client.post(reverse("dashboard:users_bulk"), {"action": "deactivate", "ids": [u1.pk, u2.pk, self.admin.pk]}, follow=True)
         self.assertContains(r, "2 حساب غیرفعال شد")
@@ -326,7 +326,7 @@ class UserManagementTests(BaseTestCase):
         self.assertEqual(self.client.post(reverse("dashboard:users_bulk"), {"action": "nuke", "ids": [u1.pk]}).status_code, 404)
 
     def test_user_list_filters_and_counts(self):
-        User.objects.create_user("off2", password=PW, is_active=False, role=Role.AUTHOR)
+        User.objects.create_user("off2", password=PW, is_active=False, role=Role.STAFF)
         self.login(self.admin)
         r = self.client.get(reverse("dashboard:users_list") + "?state=inactive")
         self.assertContains(r, "off2")

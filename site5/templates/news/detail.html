@@ -1,6 +1,0 @@
-{% extends "core/public/detail.html" %}
-{% block meta %}<p class="muted">{% if object.category %}{{ object.category.name }} · {% endif %}{{ object.get_priority_display }}</p>{% endblock %}
-{% block extra %}
-  {% if object.groups.all %}<p>گروه‌ها: {% for g in object.groups.all %}<a href="{{ g.get_absolute_url }}">{{ g.name }}</a> {% endfor %}</p>{% endif %}
-  {% if object.organizations.all %}<p>دبیرخانه‌ها: {% for o in object.organizations.all %}<a href="{{ o.get_absolute_url }}">{{ o.name }}</a> {% endfor %}</p>{% endif %}
-{% endblock %}

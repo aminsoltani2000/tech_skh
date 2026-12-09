@@ -146,8 +146,18 @@ class Command(BaseCommand):
 
     def make_users(self):
         users = {}
-        for name, role in (("admin", Role.ADMIN), ("author", Role.AUTHOR), ("head", Role.GROUP_HEAD), ("viewer", Role.VIEWER)):
-            u, created = User.objects.get_or_create(username=f"demo_{name}", defaults={"role": role, "first_name": "آزمایشی", "last_name": name})
+        content = ["news", "webinars", "teacher-resources", "educational-content", "question-bank", "festivals", "reports"]
+        specs = (
+            ("admin", Role.ADMIN, "مدیر سایت", []),
+            ("author", Role.STAFF, "نویسنده", content),
+            ("head", Role.STAFF, "سرگروه فیزیک", content + ["educational-groups"]),
+            ("viewer", Role.VIEWER, "", []),
+        )
+        for name, role, title, perms in specs:
+            u, created = User.objects.get_or_create(
+                username=f"demo_{name}",
+                defaults={"role": role, "first_name": "آزمایشی", "last_name": name, "title": title, "module_perms": perms},
+            )
             if created:
                 u.set_password(DEMO_PASSWORD)
                 u.save()

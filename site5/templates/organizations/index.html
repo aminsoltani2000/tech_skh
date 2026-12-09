@@ -1,9 +1,0 @@
-{% extends "base.html" %}
-{% block content %}
-<h1>دبیرخانه‌ها و گروه‌ها</h1>
-<h2><a href="{% url 'organizations:secretariat_list' %}">دبیرخانه‌های کشوری</a></h2>
-<div class="grid">{% for o in secretariats %}<a class="card" href="{{ o.get_absolute_url }}">{{ o.name }}</a>{% endfor %}</div>
-<h2><a href="{% url 'organizations:quality_group_list' %}">گروه‌های کیفیت‌بخشی</a></h2>
-<div class="grid">{% for o in quality_groups %}<a class="card" href="{{ o.get_absolute_url }}">{{ o.name }}</a>{% endfor %}</div>
-<h2><a href="{% url 'educational_groups:list' %}">گروه‌های درسی</a></h2>
-{% endblock %}

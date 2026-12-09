@@ -4,7 +4,7 @@ from django.contrib.contenttypes.forms import BaseGenericInlineFormSet, generic_
 from django.core.exceptions import ValidationError
 
 from .models import Attachment, ContactChannel, PublishStatus
-from .permissions import EDITABLE_BY_NON_ADMIN, head_group_ids, is_admin
+from .permissions import EDITABLE_BY_NON_ADMIN, can_change_status, is_admin
 from .widgets import JalaliDateInput, JalaliDateTimeInput
 
 
@@ -65,7 +65,7 @@ class RoleAwareModelForm(forms.ModelForm):
     ModelForm پایه برای داشبورد (ضد Mass-Assignment):
     * فیلدهای صریح در Meta.fields (هرگز __all__).
     * غیرمدیر: فیلدهای حساس حذف می‌شود، وضعیت فقط «پیش‌نویس/در انتظار تأیید»، اسلاگ پس از ایجاد قفل.
-    * سرگروه: انتخاب گروه فقط از میان گروه‌های خودش.
+    * همکار: انتخاب گروه آزاد است (محدودیتی بین گروه‌های درسی نیست).
     * Queryهای گزینه‌ها با select_related ساخته می‌شود تا رندر انتخابگرها N+1 نزند.
     """
 
@@ -74,8 +74,8 @@ class RoleAwareModelForm(forms.ModelForm):
         self.user = user
         self._new_course_spec = None
         self._add_manual_entry_fields()
-        admin = is_admin(user)
-        if not admin:
+        privileged = can_change_status(user)  # مدیر یا همکارِ دارای «انتشار مستقیم»
+        if not privileged:
             for name in ADMIN_ONLY_FIELDS:
                 self.fields.pop(name, None)
             if "status" in self.fields:
@@ -84,8 +84,6 @@ class RoleAwareModelForm(forms.ModelForm):
                 ]
             if "slug" in self.fields and self.instance.pk:
                 self.fields["slug"].disabled = True
-            if "groups" in self.fields and getattr(user, "role", None) == "group_head":
-                self.fields["groups"].queryset = self.fields["groups"].queryset.filter(pk__in=head_group_ids(user))
         for field in self.fields.values():
             qs = getattr(field, "queryset", None)
             if qs is not None:
@@ -269,8 +267,8 @@ class RoleAwareModelForm(forms.ModelForm):
 
     def clean_status(self):
         status = self.cleaned_data.get("status")
-        if not is_admin(self.user) and status not in EDITABLE_BY_NON_ADMIN:
-            raise ValidationError("فقط مدیر می‌تواند محتوا را منتشر یا بایگانی کند.")
+        if not can_change_status(self.user) and status not in EDITABLE_BY_NON_ADMIN:
+            raise ValidationError("فقط مدیر (یا همکار دارای «انتشار مستقیم») می‌تواند محتوا را منتشر یا بایگانی کند.")
         return status
 
 

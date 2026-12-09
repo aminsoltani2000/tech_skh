@@ -14,7 +14,7 @@ class SmsSettings(models.Model):
 
     enabled = models.BooleanField("ورود با پیامک فعال باشد", default=False)
     allow_staff_roles = models.BooleanField(
-        "ورود پیامکی برای مدیر، نویسنده و سرگروه هم مجاز باشد", default=False
+        "ورود پیامکی برای همکاران پنل که گذرواژه هم دارند، مجاز باشد", default=False
     )
     api_key = models.CharField("کلید API", max_length=200, blank=True)
     template_id = models.PositiveIntegerField("شمارهٔ قالب (TemplateId)", null=True, blank=True)

@@ -1,15 +1,14 @@
 """
 مجوزهای سطح شیء (Object-Level) برای داشبورد.
 
-  مدیر        : همه‌چیز
-  نویسنده     : محتوایی که خودش ساخته؛ ویرایش فقط تا قبل از انتشار (پیش‌نویس/در انتظار تأیید)
-  سرگروه      : مثل نویسنده + محتوای متصل به گروه‌هایی که سرگروه فعال آن‌هاست + ویرایش معرفی همان گروه‌ها
-  بیننده      : هیچ دسترسی داشبوردی
+  مدیر سایت  : همه‌چیز
+  همکار پنل  : فقط بخش‌هایی که مدیر برایش تیک زده (User.module_perms).
+               محتوای ساخت خودش را می‌بیند؛ تا قبل از انتشار ویرایش می‌کند (اگر «انتشار مستقیم» نداشته باشد).
+               هیچ محدودیتی بین گروه‌های درسی نیست: هر همکار محتوا را با نام گروه خودش ثبت می‌کند.
+  بیننده     : بدون حساب؛ فقط صفحه‌های عمومی. (حساب «فقط ورود» قدیمی هیچ دسترسی داشبوردی ندارد.)
 
 قاعدهٔ طلایی: دسترسی نداشتن = ۴۰۴ (وجود رکورد فاش نمی‌شود) و همیشه سمت سرور بررسی می‌شود.
 """
-from django.db.models import Q
-
 from .models import PublishStatus
 
 EDITABLE_BY_NON_ADMIN = (PublishStatus.DRAFT, PublishStatus.REVIEW)
@@ -23,29 +22,27 @@ def has_dashboard_access(user):
     return bool(user and user.is_authenticated and getattr(user, "has_dashboard_access", False))
 
 
-def head_group_ids(user):
-    """شناسهٔ گروه‌هایی که کاربر سرگروه فعالشان است (یک Query، کش‌شده روی شیء user در همان درخواست)."""
+def can_access_module(user, module):
+    """مدیر: همهٔ بخش‌ها. همکار: فقط بخش غیرمدیریتیِ تیک‌خورده."""
     if not has_dashboard_access(user):
-        return frozenset()
-    cached = getattr(user, "_head_group_ids", None)
-    if cached is None:
-        from apps.educational_groups.models import GroupMember, MemberRole
-
-        cached = frozenset(
-            GroupMember.objects.filter(
-                person__user_id=user.pk, role=MemberRole.HEAD, is_active=True, group__deleted_at__isnull=True
-            ).values_list("group_id", flat=True)
-        )
-        user._head_group_ids = cached
-    return cached
+        return False
+    if is_admin(user):
+        return True
+    return module.assignable and user.can_use_module(module.key)
 
 
 def can_create(user, module):
-    return has_dashboard_access(user) and user.role in module.create_roles
+    # بخش گروه‌های درسی ساخت ندارد مگر برای مدیر (گروه را مدیر تعریف می‌کند؛ همکار فقط معرفی را ویرایش می‌کند)
+    if module.scope == "group":
+        return is_admin(user)
+    return can_access_module(user, module)
 
 
-def can_access_module(user, module):
-    return has_dashboard_access(user) and user.role in module.visible_roles
+def can_change_status(user):
+    """انتشار/بایگانی: مدیر، یا همکاری که «انتشار مستقیم» دارد."""
+    return is_admin(user) or bool(
+        has_dashboard_access(user) and getattr(user, "is_staff_role", False) and user.can_publish
+    )
 
 
 def editable_queryset(user, module):
@@ -58,21 +55,15 @@ def editable_queryset(user, module):
     if is_admin(user):
         return qs
     if module.scope == "content":
-        cond = Q(created_by=user)
-        ids = head_group_ids(user)
-        if ids and hasattr(module.model, "groups"):
-            cond |= Q(groups__in=ids)
-        return qs.filter(cond).distinct()
+        return qs.filter(created_by=user)
     if module.scope == "group":
-        return qs.filter(pk__in=head_group_ids(user))
+        return qs  # بدون محدودیت بین گروه‌ها (تصمیم مدیر)
     return qs.none()
 
 
 def can_edit(user, module, obj):
     """فرض: obj از editable_queryset آمده است؛ اینجا فقط قاعدهٔ وضعیت."""
-    if is_admin(user):
-        return True
-    if module.scope == "group":
+    if is_admin(user) or module.scope == "group" or can_change_status(user):
         return True
     return obj.status in EDITABLE_BY_NON_ADMIN
 
@@ -81,8 +72,3 @@ def can_delete(user, module, obj):
     if is_admin(user):
         return True
     return module.scope == "content" and obj.created_by_id == user.pk and obj.status == PublishStatus.DRAFT
-
-
-def can_change_status(user):
-    """انتشار/بایگانی فقط مدیر."""
-    return is_admin(user)

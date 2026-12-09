@@ -1,4 +1,5 @@
 {% extends "dashboard/base.html" %}
+{% load static %}
 {% block title %}{% if is_new %}کاربر جدید{% else %}ویرایش کاربر{% endif %}{% endblock %}
 {% block content %}
 <div class="page-head"><div>
@@ -10,24 +11,68 @@
     {% if not is_self %}<a class="btn btn--ghost btn--sm btn--danger-ghost" href="{% url 'dashboard:users_delete' edited.pk %}"><svg class="ico"><use href="#d-trash"/></svg>حذف</a>{% endif %}
   </div>{% endif %}
 </div>
-<form method="post" novalidate class="editor">
+<form method="post" novalidate class="editor" data-user-form>
   {% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert--error" role="alert"><span>{{ form.non_field_errors }}</span></div>{% endif %}
   {% include "dashboard/_errors.html" %}
   <div class="editor__cols">
-    <div class="editor__main"><section class="panel">
-      <div class="panel__head"><h2>مشخصات</h2></div>
-      <div class="two-col">{% for f in form %}{% if f.name in "username first_name last_name email phone" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
-      <div class="panel__head"><h2>گذرواژه</h2>{% if is_new %}<small class="muted">یکی از دو راه را انتخاب کنید</small>{% endif %}</div>
-      {% for f in form %}{% if f.name == "invite" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}
-      <div class="two-col">{% for f in form %}{% if f.name in "password1 password2" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
-    </section></div>
+    <div class="editor__main">
+      <section class="panel">
+        <div class="panel__head"><h2>مشخصات</h2></div>
+        <div class="two-col">{% for f in form %}{% if f.name in "first_name last_name username phone title email" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><h2>نوع حساب و دسترسی‌ها</h2></div>
+        {% for f in form %}{% if f.name == "role" %}
+        <div class="fld{% if f.errors %} has-error{% endif %}" data-field="role">
+          <label>نوع حساب</label>
+          <div class="role-pick">
+            {% for r in f %}<label class="role-pick__opt" data-role-opt="{{ r.data.value }}">{{ r.tag }}<span><b>{{ r.choice_label }}</b>
+              <small>{% if r.data.value == "admin" %}دسترسی کامل به همهٔ بخش‌ها، کاربران و تنظیمات.{% elif r.data.value == "staff" %}فقط بخش‌هایی که پایین تیک می‌زنید؛ مثلاً نویسنده، سرگروه درس یا مسئول گواهی.{% else %}حساب قدیمی بدون دسترسی به پنل.{% endif %}</small></span></label>{% endfor %}
+          </div>
+          {% for e in f.errors %}<small class="err">{{ e }}</small>{% endfor %}
+        </div>{% endif %}{% endfor %}
+
+        <div data-perm-box>
+          <div class="perm-head">
+            <b>این همکار در کدام بخش‌ها کار کند؟</b>
+            <span class="perm-head__btns">
+              <button type="button" class="btn btn--ghost btn--sm" data-perm-all>انتخاب همه</button>
+              <button type="button" class="btn btn--ghost btn--sm" data-perm-none>لغو همه</button>
+            </span>
+          </div>
+          <div class="perm-grid{% if form.module_perms.errors %} has-error{% endif %}" data-field="module_perms">
+            {% for w in form.module_perms %}<label class="perm"><input type="checkbox" name="module_perms" value="{{ w.data.value }}"{% if w.data.selected %} checked{% endif %} data-perm><span>{{ w.data.label }}</span></label>{% endfor %}
+          </div>
+          {% for e in form.module_perms.errors %}<small class="err">{{ e }}</small>{% endfor %}
+          <small class="help">هر همکار فقط محتوای خودش را می‌بیند و تا قبل از انتشار ویرایش می‌کند. بین گروه‌های درسی محدودیتی نیست؛ هر کس محتوا را با نام گروه خودش ثبت می‌کند. تیک‌ها را هر وقت خواستید می‌توانید تغییر دهید.</small>
+          {% for f in form %}{% if f.name == "can_publish" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}
+        </div>
+        <p class="help" data-admin-note hidden>مدیر سایت به همهٔ بخش‌ها دسترسی دارد؛ نیازی به تیک نیست.</p>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><h2>روش ورود</h2></div>
+        <div class="callout">
+          <b>راهنما:</b> دو روش ورود دارید.
+          <ul>
+            <li><b>با گذرواژه:</b> گذرواژه را همین‌جا بنویسید، یا گزینهٔ «کاربر خودش تعیین کند» را بزنید تا لینک دعوت ساخته شود.</li>
+            <li><b>بدون گذرواژه (فقط شمارهٔ همراه):</b> گذرواژه را خالی بگذارید و شمارهٔ همراه را بنویسید. کاربر از صفحهٔ ورود، «ورود با کد پیامکی» را می‌زند و کد به گوشی‌اش می‌آید.</li>
+          </ul>
+          {% if not sms_ready %}<p class="callout__warn">ورود با پیامک هنوز فعال و تنظیم نشده است. برای کاربران بدون گذرواژه، ابتدا از منوی «پیامک» آن را راه‌اندازی کنید.</p>{% endif %}
+        </div>
+        {% for f in form %}{% if f.name == "invite" or f.name == "clear_password" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}
+        <div class="two-col">{% for f in form %}{% if f.name in "password1 password2" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
+      </section>
+    </div>
     <aside class="editor__side"><section class="panel panel--side">
-      <div class="panel__head"><h3>دسترسی</h3></div>
-      {% for f in form %}{% if f.name == "role" or f.name == "is_active" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}
-      <small class="help">مدیر: همه‌چیز · نویسنده: ثبت محتوا و ویرایش پیش‌نویس‌های خودش · سرگروه: مثل نویسنده + محتوای گروه خودش · بیننده: فقط ورود به سایت.</small>
+      <div class="panel__head"><h3>وضعیت حساب</h3></div>
+      {% for f in form %}{% if f.name == "is_active" %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}
+      <small class="help">حساب غیرفعال نمی‌تواند وارد شود، اما سابقه و محتوایش می‌ماند.</small>
     </section></aside>
   </div>
   <div class="savebar"><a class="btn btn--ghost" href="{% url 'dashboard:users_list' %}">انصراف</a><span class="grow"></span><button class="btn btn--primary" type="submit">{% if is_new %}ساخت کاربر{% else %}ذخیره{% endif %}</button></div>
 </form>
+<script src="{% static 'js/user-perms.js' %}?v=1" defer></script>
 {% endblock %}

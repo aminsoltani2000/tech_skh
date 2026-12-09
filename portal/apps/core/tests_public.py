@@ -22,7 +22,7 @@ class UrlAndStatusTests(BaseTestCase):
             "/question-bank/", q.get_absolute_url(), "/festivals/", f.get_absolute_url(), "/organizations/",
             "/organizations/secretariats/", o.get_absolute_url(), "/organizations/quality-groups/",
             "/organizations/educational-groups/", self.group_a.get_absolute_url(), self.stage.get_absolute_url(),
-            "/contact/", "/accounts/login/", "/accounts/register/", "/search/?q=خبر", "/robots.txt", "/sitemap.xml",
+            "/contact/", "/accounts/login/", "/search/?q=خبر", "/robots.txt", "/sitemap.xml",
         ]
         for url in urls:
             with self.subTest(url=url):
