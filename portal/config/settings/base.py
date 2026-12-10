@@ -53,6 +53,7 @@ LOCAL_APPS = [
     "apps.festivals",
     "apps.reports",
     "apps.contact",
+    "apps.certificates",
     "apps.dashboard",
 ]
 INSTALLED_APPS = DJANGO_APPS + LOCAL_APPS
@@ -116,15 +117,24 @@ SESSION_COOKIE_AGE = 60 * 60 * 24 * 14
 # اعتبار لینک دعوت/بازنشانی گذرواژه که مدیر برای کاربر می‌سازد (ثانیه؛ پیش‌فرض ۳ روز)
 PASSWORD_RESET_TIMEOUT = env.int("PASSWORD_RESET_TIMEOUT", default=60 * 60 * 24 * 3)
 
-# ── کش (Redis در تولید: REDIS_URL=redis://127.0.0.1:6379/1) ──
-if env("REDIS_URL", default=""):
-    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": env("REDIS_URL")}}
+# ── کش (Redis در تولید: REDIS_URL=redis://127.0.0.1:6379/1؛ در تولید الزامی است، رجوع به prod.py) ──
+REDIS_URL = env("REDIS_URL", default="")
+if REDIS_URL:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": REDIS_URL}}
 else:
     CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
 
 # آمار ترافیک سایت در داشبورد (صفحه‌های HTML، بدون ربات؛ آی‌پی خام ذخیره نمی‌شود)
 TRAFFIC_TRACKING = env.bool("TRAFFIC_TRACKING", default=True)
 TRAFFIC_RETENTION_DAYS = env.int("TRAFFIC_RETENTION_DAYS", default=400)
+# شمارنده‌های ترافیک اول در Redis جمع می‌شوند و دقیقه‌ای با `manage.py flush_traffic` (cron) به دیتابیس می‌روند؛
+# پیش‌فرض: روشن اگر REDIS_URL باشد. خاموش = نوشتن مستقیم در دیتابیس در هر درخواست (توسعه/تست).
+TRAFFIC_BUFFER = env.bool("TRAFFIC_BUFFER", default=bool(REDIS_URL))
+
+# دانلود پیوست‌ها: با True، Django فقط اجازه را بررسی می‌کند و خود فایل را nginx می‌فرستد (X-Accel-Redirect).
+# نیازمند location داخلی PROTECTED_MEDIA_URL در nginx (deploy/nginx.conf.example). با False فایل از Django استریم می‌شود.
+USE_X_ACCEL_REDIRECT = env.bool("USE_X_ACCEL_REDIRECT", default=False)
+PROTECTED_MEDIA_URL = "/protected-media/"
 
 # تعداد پراکسی معتمد (nginx = 1) برای تشخیص آی‌پی واقعی در Rate Limit؛ ۰ = فقط REMOTE_ADDR
 NUM_PROXIES = env.int("NUM_PROXIES", default=0)
@@ -147,6 +157,20 @@ MEDIA_ROOT = BASE_DIR / "media"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 3000  # فرم‌های ادمین با اینلاین زیاد
+
+# ── گواهی‌ها و تقدیرنامه‌ها ────────────────────────────────
+# گواهی‌ها در لحظه ساخته می‌شوند و هیچ گواهی/تصویر/PDF/ردیف اکسلی در دیتابیس ذخیره نمی‌شود. فایل اکسل
+# (قدیمی؛ از نسخهٔ پروژه‌های دائمی استفاده نمی‌شود و می‌توان حذفش کرد.) اطلاعات افراد اکنون در دیتابیس است.
+CERT_TEMP_ROOT = env("CERT_TEMP_ROOT", default=str(BASE_DIR / "cache" / "certificates"))
+CERT_JOB_TTL_HOURS = env.int("CERT_JOB_TTL_HOURS", default=6)
+# حداکثر ردیف یک فایل اکسل (رندر هر گواهی حدود ۰٫۲ تا ۰٫۵ ثانیه CPU است)
+CERT_MAX_ROWS = env.int("CERT_MAX_ROWS", default=2000)
+# تعداد گواهی در هر بستهٔ دانلود گروهی (بیشتر از این در چند «قسمت» دانلود می‌شود تا درخواست طولانی نشود)
+CERT_DOWNLOAD_CHUNK = env.int("CERT_DOWNLOAD_CHUNK", default=100)
+# کلید امضای لینک استعلام داخل QR. خالی = SECRET_KEY. با عوض‌شدن آن، QRِ گواهی‌های چاپ‌شدهٔ قبلی نامعتبر می‌شود!
+CERT_SIGNING_KEY = env("CERT_SIGNING_KEY", default="")
+# نشانی پایهٔ لینک استعلام داخل QR؛ خالی = از همان دامنه‌ای که کاربر با آن وارد شده ساخته می‌شود
+CERT_VERIFY_BASE_URL = env("CERT_VERIFY_BASE_URL", default="")
 
 # سطل زباله: موارد حذف‌شده بیش از این تعداد روز با `manage.py purge_trash` برای همیشه پاک می‌شوند
 TRASH_PURGE_DAYS = env.int("TRASH_PURGE_DAYS", default=30)

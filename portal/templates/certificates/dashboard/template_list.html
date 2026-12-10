@@ -1,0 +1,30 @@
+{% extends "dashboard/base.html" %}
+{% load static dash_tags core_tags %}
+{% block title %}قالب‌های گواهی{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=1">{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="crumbs">گواهی‌ها</p><h1>قالب‌های گواهی و تقدیرنامه</h1></div>
+  <div class="page-head__actions"><a class="btn" href="{% url 'certs:template_new' %}"><svg class="ico"><use href="#d-plus"/></svg>قالب جدید</a></div></div>
+{% include "certificates/dashboard/_tabs.html" %}
+{% if templates %}
+<div class="cert-tpls">
+  {% for t in templates %}
+  <article class="cert-tpl panel">
+    <a class="cert-tpl__img" href="{% url 'certs:template_design' t.pk %}"><img src="{{ t.background.url }}" alt="" loading="lazy"></a>
+    <div class="cert-tpl__body">
+      <h3>{{ t.title }}</h3>
+      <p class="muted"><span class="badge {% if t.kind == 'appreciation' %}badge--review{% else %}badge--published{% endif %}">{{ t.get_kind_display }}</span>
+        {% if not t.is_active %}<span class="badge badge--archived">غیرفعال</span>{% endif %}
+        {% if not t.design %}<span class="badge badge--draft">طراحی نشده</span>{% endif %}</p>
+      <p class="muted">{% if t.created_by %}ساختهٔ {{ t.created_by.get_full_name|default:t.created_by.username }}{% endif %}</p>
+      <div class="cert-tpl__actions">
+        <a class="btn btn--sm" href="{% url 'certs:template_design' t.pk %}">{% if t.editable %}طراحی{% else %}مشاهده{% endif %}</a>
+        <form method="post" action="{% url 'certs:template_duplicate' t.pk %}" class="inline-form">{% csrf_token %}<button class="btn btn--ghost btn--sm" type="submit">کپی</button></form>
+        {% if t.editable %}<a class="btn btn--ghost btn--sm" href="{% url 'certs:template_edit' t.pk %}">ویرایش</a><a class="btn btn--ghost btn--sm btn--danger-ghost" href="{% url 'certs:template_delete' t.pk %}">حذف</a>{% endif %}
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}<div class="panel"><p class="empty">هنوز قالبی نساخته‌اید. <a href="{% url 'certs:template_new' %}">اولین قالب را بسازید</a>.</p></div>{% endif %}
+{% endblock %}

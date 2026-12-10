@@ -43,5 +43,21 @@ def register(module):
 
 
 def assignable_modules():
-    """بخش‌هایی که در فرم کاربر تیک می‌خورند. ماژول تازه (مثلاً گواهی) با register خودکار اینجا می‌آید."""
+    """بخش‌های CRUD که در فرم کاربر تیک می‌خورند (ماژول تازه با register خودکار اینجا می‌آید)."""
     return [m for m in REGISTRY.values() if m.assignable]
+
+
+# بخش‌هایی که صفحه‌های اختصاصی خودشان را دارند (CRUD خودکار نمی‌خواهند) ولی تیک دسترسی دارند؛ مثل «گواهی».
+EXTRA_PERMS = {}
+
+
+def register_extra_perm(key, label):
+    """تیک دسترسی برای بخشی که در REGISTRY نیست (در ready() همان اپ صدا زده می‌شود)."""
+    EXTRA_PERMS[key] = label
+
+
+def assignable_permissions():
+    """فهرست (کلید، برچسب) همهٔ تیک‌هایی که مدیر در فرم کاربر می‌بیند: بخش‌های CRUD + بخش‌های اختصاصی."""
+    items = [(m.key, m.permission_label) for m in assignable_modules()]
+    items += [(k, v) for k, v in EXTRA_PERMS.items() if k not in REGISTRY]
+    return items

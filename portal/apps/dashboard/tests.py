@@ -1,6 +1,6 @@
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
-from django.test import Client
+from django.test import Client, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
@@ -349,6 +349,7 @@ class AdvancedPanelTests(BaseTestCase):
         self.assertNotIn("وضعیت سرور", html)
         self.assertNotIn("/dashboard/users/", html)
 
+    @override_settings(TRAFFIC_BUFFER=False)
     def test_traffic_middleware_counts_humans_only(self):
         from apps.dashboard.models import DailyTraffic
 
@@ -362,6 +363,7 @@ class AdvancedPanelTests(BaseTestCase):
         c.get("/dashboard/")  # داشبورد شمرده نمی‌شود
         self.assertEqual(DailyTraffic.objects.get().views, 2)
 
+    @override_settings(TRAFFIC_BUFFER=False)
     def test_dashboard_staff_not_counted(self):
         from apps.dashboard.models import DailyTraffic
 

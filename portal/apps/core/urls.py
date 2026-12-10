@@ -20,6 +20,7 @@ def robots(request):
         "Disallow: /search/",
         "Disallow: /contact/",
         "Disallow: /files/",
+        "Disallow: /certificates/",
         f"Sitemap: {request.build_absolute_uri('/sitemap.xml')}",
     ]
     return HttpResponse("\n".join(lines) + "\n", content_type="text/plain")

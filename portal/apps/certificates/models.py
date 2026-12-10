@@ -1,0 +1,207 @@
+import secrets
+
+from django.conf import settings
+from django.db import models
+from django.utils import timezone
+
+from apps.core.models import TimeStampedModel
+from apps.core.utils import upload_to_uuid
+
+from .design import external_variables
+
+
+class CertKind(models.TextChoices):
+    CERTIFICATE = "certificate", "گواهی"
+    APPRECIATION = "appreciation", "تقدیرنامه"
+
+
+class Signer(TimeStampedModel):
+    """امضاکنندهٔ ذخیره‌شده (امضا و مهر یک‌بار بارگذاری می‌شود و در همهٔ قالب‌ها قابل استفاده است)."""
+
+    name = models.CharField("نام امضاکننده", max_length=120)
+    title = models.CharField("سمت", max_length=160, blank=True, help_text="مثلاً «مدیرکل آموزش‌وپرورش خراسان جنوبی»")
+    signature = models.ImageField("تصویر امضا", upload_to=upload_to_uuid)
+    stamp = models.ImageField("تصویر مهر (اختیاری)", upload_to=upload_to_uuid, blank=True)
+    is_active = models.BooleanField("فعال", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False
+    )
+
+    class Meta:
+        verbose_name = "امضاکننده"
+        verbose_name_plural = "امضاکننده‌ها"
+        ordering = ["name"]
+
+    def __str__(self):
+        return f"{self.name} — {self.title}" if self.title else self.name
+
+
+class CertTemplate(TimeStampedModel):
+    """قالب گواهی/تقدیرنامه: تصویر پس‌زمینه + عناصر چیده‌شده (متن غنی، امضا، مهر، QR). قابل استفادهٔ دوباره."""
+
+    title = models.CharField("عنوان قالب", max_length=150)
+    kind = models.CharField("نوع", max_length=14, choices=CertKind.choices, default=CertKind.CERTIFICATE)
+    background = models.ImageField("تصویر پس‌زمینه", upload_to=upload_to_uuid)
+    width_px = models.PositiveIntegerField(default=0)
+    height_px = models.PositiveIntegerField(default=0)
+    design = models.JSONField("طرح (عناصر)", default=list, blank=True)
+    version = models.PositiveIntegerField(default=1)
+    is_active = models.BooleanField("فعال", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False
+    )
+
+    class Meta:
+        verbose_name = "قالب گواهی"
+        verbose_name_plural = "قالب‌های گواهی"
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def variables(self) -> list:
+        return external_variables(self.design)
+
+    @property
+    def signer_ids(self) -> set:
+        return {el.get("signer") for el in (self.design or []) if el.get("type") in ("signature", "stamp") and el.get("signer")}
+
+
+# ───────────────────────── پروژه، افراد و گواهی‌های صادرشده ─────────────────────────
+def _new_slug() -> str:
+    return secrets.token_urlsafe(9)
+
+
+def new_verify_id() -> str:
+    """شناسهٔ تصادفی و غیرقابل‌حدس استعلام (داخل QR). حدود ۱۲۸ بیت."""
+    return secrets.token_urlsafe(16)
+
+
+class ProjectStatus(models.TextChoices):
+    DRAFT = "draft", "پیش‌نویس"
+    CONFIGURING = "configuring", "در حال تنظیم"
+    READY = "ready", "آماده صدور"
+    ACTIVE = "active", "فعال"
+    INACTIVE = "inactive", "غیرفعال"
+    ARCHIVED = "archived", "بایگانی‌شده"
+
+
+class LookupMode(models.TextChoices):
+    EITHER = "either", "کد ملی یا شمارهٔ پرسنلی"
+    NATIONAL = "national", "فقط کد ملی"
+    PERSONNEL = "personnel", "فقط شمارهٔ پرسنلی"
+
+
+class CertProject(TimeStampedModel):
+    """
+    پروژهٔ صدور گواهی: عنوان + قالب + فهرست افراد (دائمی) + تنظیمات صدور.
+    فایل نهایی گواهی هر فرد هرگز ذخیره نمی‌شود؛ در لحظهٔ درخواست از روی همین اطلاعات ساخته می‌شود.
+    """
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False
+    )
+    title = models.CharField("عنوان پروژه", max_length=200)
+    description = models.TextField("توضیحات", blank=True, max_length=2000)
+    status = models.CharField("وضعیت", max_length=12, choices=ProjectStatus.choices, default=ProjectStatus.DRAFT, db_index=True)
+    template = models.ForeignKey(CertTemplate, null=True, blank=True, on_delete=models.PROTECT, related_name="projects")
+    sheet = models.CharField(max_length=120, blank=True)
+    columns = models.JSONField(default=list, blank=True)
+    column_map = models.JSONField(default=dict, blank=True)
+    name_pattern = models.CharField("الگوی نام", max_length=200, blank=True)
+    issue_date = models.DateField("تاریخ صدور", null=True, blank=True)
+    serial_prefix = models.CharField("پیشوند شمارهٔ گواهی", max_length=16, blank=True)
+    serial_start = models.PositiveIntegerField("شروع شماره‌گذاری", default=1)
+    issuer_name = models.CharField("نام صادرکننده", max_length=160, blank=True)
+    national_col = models.CharField("ستون کد ملی", max_length=120, blank=True)
+    personnel_col = models.CharField("ستون شمارهٔ پرسنلی", max_length=120, blank=True)
+    lookup_mode = models.CharField("روش دریافت توسط فرد", max_length=10, choices=LookupMode.choices, default=LookupMode.EITHER)
+    ignore_warnings = models.BooleanField("چشم‌پوشی از هشدارها", default=False)
+    public_slug = models.CharField(max_length=24, unique=True, default=_new_slug, editable=False)
+    activated_at = models.DateTimeField(null=True, blank=True, editable=False)
+
+    class Meta:
+        verbose_name = "پروژهٔ گواهی"
+        verbose_name_plural = "پروژه‌های گواهی"
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return self.title
+
+    @property
+    def is_active(self) -> bool:
+        return self.status == ProjectStatus.ACTIVE
+
+    @property
+    def is_locked(self) -> bool:
+        """پس از فعال‌سازی، قالب و فایل افراد قفل است (تغییر = غیرفعال‌کردن یا کپی قالب)."""
+        return self.status == ProjectStatus.ACTIVE
+
+
+class Participant(models.Model):
+    """یک ردیف از فهرست افراد (دائمی). کلیدهای جست‌وجو نرمال‌شده‌اند."""
+
+    project = models.ForeignKey(CertProject, on_delete=models.CASCADE, related_name="participants")
+    row_no = models.PositiveIntegerField()
+    data = models.JSONField(default=dict)
+    name = models.CharField(max_length=200, blank=True)
+    national_key = models.CharField(max_length=64, blank=True)
+    personnel_key = models.CharField(max_length=64, blank=True)
+    skipped = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["row_no"]
+        constraints = [models.UniqueConstraint(fields=["project", "row_no"], name="cert_participant_row_uniq")]
+        indexes = [
+            models.Index(fields=["project", "national_key"], name="cert_part_nat_idx"),
+            models.Index(fields=["project", "personnel_key"], name="cert_part_per_idx"),
+        ]
+
+
+class CertStatus(models.TextChoices):
+    VALID = "valid", "معتبر"
+    REVOKED = "revoked", "باطل‌شده"
+
+
+class Certificate(models.Model):
+    """شناسنامهٔ گواهی صادرشده (شماره، شناسهٔ استعلام و وضعیت). تصویر/PDF هرگز ذخیره نمی‌شود."""
+
+    project = models.ForeignKey(CertProject, on_delete=models.CASCADE, related_name="certificates")
+    participant = models.OneToOneField(Participant, on_delete=models.CASCADE, related_name="certificate")
+    serial = models.CharField("شمارهٔ گواهی", max_length=40, unique=True)
+    verify_id = models.CharField(max_length=40, unique=True, default=new_verify_id, editable=False)
+    status = models.CharField(max_length=8, choices=CertStatus.choices, default=CertStatus.VALID, db_index=True)
+    issued_at = models.DateTimeField(default=timezone.now)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    revoke_reason = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["serial"]
+
+    @property
+    def is_valid(self) -> bool:
+        return self.status == CertStatus.VALID
+
+
+class AccessKind(models.TextChoices):
+    RECEIPT_OK = "receipt_ok", "دریافت موفق"
+    RECEIPT_FAIL = "receipt_fail", "جست‌وجوی ناموفق"
+    DOWNLOAD_PNG = "dl_png", "دانلود PNG"
+    DOWNLOAD_PDF = "dl_pdf", "دانلود PDF"
+    VERIFY = "verify", "استعلام QR"
+    ERROR = "error", "خطای تولید"
+
+
+class CertAccessLog(models.Model):
+    """آمار فقط‌شمارشی (بدون کد ملی و بدون فایل) برای مدیریت و عیب‌یابی."""
+
+    project = models.ForeignKey(CertProject, on_delete=models.CASCADE, related_name="access_logs")
+    kind = models.CharField(max_length=12, choices=AccessKind.choices, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]

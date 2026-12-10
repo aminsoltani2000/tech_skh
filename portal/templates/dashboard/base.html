@@ -1,4 +1,4 @@
-{% load static core_tags dash_tags %}<!doctype html>
+{% load static core_tags dash_tags cert_tags %}<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
@@ -32,6 +32,10 @@
       {% for m in nav_modules %}
       <a href="{% url 'dashboard:'|add:m.url_name|add:'_list' %}"{% if module.key == m.key %} class="is-active" aria-current="page"{% endif %}><svg class="ico"><use href="#d-{{ m.key|mod_icon }}"/></svg>{{ m.title }}</a>
       {% endfor %}
+      {% cert_allowed as cert_ok %}{% if cert_ok %}
+      <h4>گواهی‌ها</h4>
+      <a href="{% url 'certs:home' %}"{% if request.resolver_match.namespace == 'certs' %} class="is-active" aria-current="page"{% endif %}><svg class="ico"><use href="#d-award"/></svg>گواهی و تقدیرنامه<small class="side__hint">ساخت از روی اکسل</small></a>
+      {% endif %}
       {% if is_admin %}
       <h4>مدیریت</h4>
       <a href="{% url 'dashboard:data_home' %}"{% if u|slice:':5' == 'data_' %} class="is-active"{% endif %}><svg class="ico"><use href="#d-star"/></svg>تنظیمات سایت<small class="side__hint">بنر، افراد، دسته‌ها</small></a>

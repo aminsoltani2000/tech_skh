@@ -4,3 +4,5 @@
 30 3 * * 0 cd /srv/portal && /srv/portal/venv/bin/python manage.py cleanup_media
 # هر شب ساعت ۳:۱۰: پاک‌کردن کدهای ورود پیامکی قدیمی
 10 3 * * *  cd /srv/portal && /srv/portal/venv/bin/python manage.py purge_sms_codes
+# هر دقیقه: انتقال شمارنده‌های ترافیک از Redis به دیتابیس (لازم است؛ بدون آن آمار داشبورد به‌روز نمی‌شود)
+* * * * *  cd /srv/portal && /srv/portal/venv/bin/python manage.py flush_traffic

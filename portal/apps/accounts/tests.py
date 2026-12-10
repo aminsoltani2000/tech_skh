@@ -89,3 +89,34 @@ class AuthViewsTests(TestCase):
         User.objects.create_user("u2", password="Str0ng-pass-99x")
         resp = self.client.post("/accounts/login/?next=https://evil.example/", {"username": "u2", "password": "Str0ng-pass-99x"})
         self.assertNotIn("evil.example", resp["Location"])
+
+    # ── ثبت‌نام عمومی و شمارهٔ همراه (بدون شمارهٔ تأییدنشده) ──
+    @override_settings(SITE_CONFIG=_with_registration(True))
+    def test_register_form_has_no_phone_field(self):
+        from .forms import RegisterForm
+
+        self.assertNotIn("phone", RegisterForm().fields)
+
+    @override_settings(SITE_CONFIG=_with_registration(True))
+    def test_posted_phone_is_ignored_on_register(self):
+        resp = self.client.post("/accounts/register/", {
+            "username": "p1", "password1": "Str0ng-pass-99x", "password2": "Str0ng-pass-99x", "phone": "09121234567",
+        })
+        self.assertEqual(resp.status_code, 302)
+        self.assertIsNone(User.objects.get(username="p1").phone)
+
+    @override_settings(SITE_CONFIG=_with_registration(True))
+    def test_cannot_squat_someone_elses_phone(self):
+        owner = User.objects.create_user("owner", password="Str0ng-pass-99x", phone="09120000001")
+        resp = self.client.post("/accounts/register/", {
+            "username": "squatter", "password1": "Str0ng-pass-99x", "password2": "Str0ng-pass-99x", "phone": "09120000001",
+        })
+        self.assertEqual(resp.status_code, 302)  # بدون پیام «شماره تکراری»؛ وجود شماره فاش نمی‌شود
+        self.assertIsNone(User.objects.get(username="squatter").phone)
+        owner.refresh_from_db()
+        self.assertEqual(owner.phone, "09120000001")
+
+    @override_settings(SITE_CONFIG=_with_registration(True))
+    def test_register_page_does_not_render_phone_input(self):
+        html = self.client.get("/accounts/register/").content.decode()
+        self.assertNotIn('name="phone"', html)

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load static core_tags %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=2">{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap"><h1>استعلام گواهی</h1></div></section>
+<section class="section"><div class="wrap">
+  {% if data.kind == 'preview' %}
+  <div class="verify verify--bad" role="status">
+    <p class="verify__badge">این یک گواهی نمونه است</p>
+    <p class="verify__lead">این QR مربوط به پیش‌نمایش گواهی است و هنوز گواهی رسمی صادر نشده است.</p>
+  </div>
+  {% elif data.kind == 'db' %}
+  <div class="verify {% if data.valid %}verify--ok{% else %}verify--bad{% endif %}" role="status">
+    {% if data.valid %}<p class="verify__badge">✓ این گواهی معتبر است</p>
+    <p class="verify__lead">اطلاعات زیر در سامانه ثبت شده است. آن را با نوشتهٔ روی گواهی مقایسه کنید.</p>
+    {% else %}<p class="verify__badge">✕ این گواهی باطل شده است</p>
+    <p class="verify__lead">این گواهی توسط صادرکننده ابطال شده و اعتبار ندارد.{% if data.reason %} دلیل: {{ data.reason }}{% endif %}</p>{% endif %}
+    <dl class="verify__dl">
+      <div><dt>نام دارنده</dt><dd>{{ data.name }}</dd></div>
+      <div><dt>عنوان گواهی</dt><dd>{{ data.title }}</dd></div>
+      {% if data.issuer %}<div><dt>صادرکننده</dt><dd>{{ data.issuer }}</dd></div>{% endif %}
+      {% if data.date %}<div><dt>تاریخ صدور</dt><dd>{{ data.date|fa_digits }}</dd></div>{% endif %}
+      <div><dt>شمارهٔ گواهی</dt><dd class="ltr">{{ data.serial|fa_digits }}</dd></div>
+      <div><dt>وضعیت اعتبار</dt><dd>{% if data.valid %}معتبر{% else %}باطل‌شده{% endif %}</dd></div>
+    </dl>
+    <p class="muted">اگر نام، عنوان، تاریخ یا شماره با گواهی در دست شما یکی نیست، گواهی دست‌کاری شده است.</p>
+  </div>
+  {% elif data.kind == 'legacy' %}
+  <div class="verify verify--ok" role="status">
+    <p class="verify__badge">✓ این گواهی معتبر است</p>
+    <p class="verify__lead">اطلاعات زیر هنگام صدور گواهی در این سامانه ثبت و مهر شده است. آن را با نوشتهٔ روی گواهی مقایسه کنید.</p>
+    <dl class="verify__dl">
+      <div><dt>نام</dt><dd>{{ data.name }}</dd></div>
+      {% if data.title %}<div><dt>عنوان</dt><dd>{{ data.title }}</dd></div>{% endif %}
+      {% if data.date %}<div><dt>تاریخ صدور</dt><dd>{{ data.date|fa_digits }}</dd></div>{% endif %}
+      {% if data.serial %}<div><dt>شمارهٔ گواهی</dt><dd class="ltr">{{ data.serial|fa_digits }}</dd></div>{% endif %}
+    </dl>
+  </div>
+  {% else %}
+  <div class="verify verify--bad" role="status">
+    <p class="verify__badge">✕ گواهی پیدا نشد</p>
+    <p class="verify__lead">این QR در سامانه ثبت نشده یا لینک ناقص/دست‌کاری شده است؛ صحت این گواهی تأیید نمی‌شود. QR را دوباره اسکن کنید.</p>
+  </div>
+  {% endif %}
+</div></section>
+{% endblock %}

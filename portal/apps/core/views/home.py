@@ -4,6 +4,7 @@ from django.shortcuts import render
 from apps.core.cache import public_cache
 from apps.core.models import Banner, BannerPlacement, RelatedSystem, Visibility
 from apps.core.selectors import get_static_page, site_stats
+from apps.core.seo import keywords_for, site_jsonld
 
 
 @public_cache(60)
@@ -31,6 +32,7 @@ def home(request):
         "about_lead": (lambda p: p.lead if p and p.lead else settings.SITE_CONFIG["identity"]["description"])(get_static_page("about", user)),
         "seo": {"title": "", "description": settings.SITE_CONFIG["seo"]["default_description"],
                 "robots": settings.SITE_CONFIG["seo"]["robots"],
-                "canonical": request.build_absolute_uri("/"), "image": "", "og_type": "website"},
+                "canonical": request.build_absolute_uri("/"), "image": "", "og_type": "website",
+                "keywords": keywords_for(), "jsonld": site_jsonld(request)},
     }
     return render(request, "core/home.html", ctx)

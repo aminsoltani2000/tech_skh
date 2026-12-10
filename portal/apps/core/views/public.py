@@ -17,6 +17,7 @@ from django.views.generic import DetailView, ListView
 from apps.core.forms import PublicFilterForm
 from apps.core.models import SlugRedirect
 from apps.core.ratelimit import client_ip
+from apps.core.seo import article_jsonld, keywords_for
 from apps.core.services import record_view
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,7 @@ class SeoMixin:
     def get_seo(self, **extra):
         site = settings.SITE_CONFIG
         seo = {"title": "", "description": site["seo"].get("default_description", ""), "robots": site["seo"].get("robots", ""),
-               "canonical": "", "image": "", "og_type": "website"}
+               "canonical": "", "image": "", "og_type": "website", "keywords": keywords_for(), "jsonld": None}
         seo.update(extra)
         return seo
 
@@ -187,6 +188,10 @@ class PublicDetailView(SeoMixin, DetailView):
             canonical=self.request.build_absolute_uri(obj.get_absolute_url()),
             image=self.request.build_absolute_uri(cover.url) if cover else "",
             og_type="article",
+            keywords=keywords_for(obj),
+        )
+        seo["jsonld"] = article_jsonld(
+            obj, url=seo["canonical"], image=seo["image"], description=seo["description"] or ""
         )
         ctx.update(seo=seo, **self.get_related(obj))
         return ctx

@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from apps.core.ratelimit import client_ip
 
+from . import traffic_buffer
 from .models import DailyTraffic, DailyVisitor, PageHitDaily
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,10 @@ class TrafficMiddleware:
         today = timezone.localdate()
         ip = client_ip(request)
         visitor = hashlib.sha256(f"{settings.SECRET_KEY}|{today}|{ip}|{ua}".encode()).hexdigest()[:32]
+        if traffic_buffer.enabled():
+            # مسیر سریع: فقط یک round-trip به Redis؛ انتقال به دیتابیس با `manage.py flush_traffic` (cron)
+            traffic_buffer.record(today, path[:200], visitor)
+            return
         with transaction.atomic():
             _bump(DailyTraffic, {"date": today})
             _bump(PageHitDaily, {"date": today, "path": path[:200]}, field="count")

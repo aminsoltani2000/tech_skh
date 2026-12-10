@@ -6,7 +6,7 @@
   {% if object.subtitle %}<h2 class="muted">{{ object.subtitle }}</h2>{% endif %}
   <p class="muted">{{ object.published_at|jdate }}{% if object.author %} · {{ object.author }}{% endif %}</p>
   {% block meta %}{% endblock %}
-  {% if object.cover_image %}<img src="{{ object.cover_image.url }}" alt="{{ object.cover_alt|default:object.title }}">{% endif %}
+  {% if object.cover_image %}<img src="{{ object.cover_image.url }}" alt="{{ object.cover_alt|default:object.title }}" fetchpriority="high" decoding="async">{% endif %}
   {% if object.summary %}<p><strong>{{ object.summary }}</strong></p>{% endif %}
   <div>{{ object.body|safe }}</div>{# بدنه هنگام ذخیره با nh3 پاک‌سازی شده است #}
   {% block extra %}{% endblock %}

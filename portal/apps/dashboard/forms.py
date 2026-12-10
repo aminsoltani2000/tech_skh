@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth import password_validation
 
 from apps.accounts.models import ASSIGNABLE_ROLES, Role, User
-from .registry import assignable_modules
+from .registry import assignable_permissions
 
 
 class UserForm(forms.ModelForm):
@@ -55,7 +55,7 @@ class UserForm(forms.ModelForm):
         self.fields["role"].choices = roles
         self.fields["role"].widget = forms.RadioSelect(choices=roles)
         self.fields["role"].initial = self.instance.role if self.instance.pk else Role.STAFF
-        self.fields["module_perms"].choices = [(m.key, m.permission_label) for m in assignable_modules()]
+        self.fields["module_perms"].choices = assignable_permissions()
         self.fields["is_active"].label = "حساب فعال است"
         self.fields["first_name"].label = "نام"
         self.fields["last_name"].label = "نام خانوادگی"
@@ -97,7 +97,7 @@ class UserForm(forms.ModelForm):
         return active
 
     def clean_module_perms(self):
-        valid = {m.key for m in assignable_modules()}
+        valid = {k for k, _ in assignable_permissions()}
         return [k for k in self.cleaned_data.get("module_perms", []) if k in valid]
 
     def clean(self):

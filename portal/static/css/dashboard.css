@@ -279,6 +279,7 @@ html[dir=rtl] .side__nav a.is-active::before{border-radius:3px 0 0 3px}
    (سایدبار و محتوا) با هر کلیک جابه‌جا می‌شد. اسکرول‌بار داخلی خود سایدبار هم با هر صفحه از بالا شروع می‌شد. */
 html{scrollbar-gutter:stable}
 @supports not (scrollbar-gutter:stable){html{overflow-y:scroll}}
+.dash{grid-template-columns:260px minmax(0,1fr)}
 .side{height:100vh;height:100dvh;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent;scrollbar-gutter:stable}
 .side::-webkit-scrollbar{width:8px}.side::-webkit-scrollbar-thumb{background:rgba(255,255,255,.28);border-radius:8px}.side::-webkit-scrollbar-track{background:transparent}
 .side__brand{padding:14px 16px 12px}

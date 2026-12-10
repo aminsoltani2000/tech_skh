@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% if seo.title %}{{ seo.title }}{{ SITE.seo.title_suffix }}{% else %}{{ SITE.identity.name }}{% endif %}</title>
   <meta name="description" content="{{ seo.description|default:SITE.seo.default_description }}">
+  <meta name="keywords" content="{% if seo.keywords %}{{ seo.keywords|join:'، ' }}{% else %}{{ SITE.seo.default_keywords|join:'، ' }}{% endif %}">
   <meta name="theme-color" content="{{ SITE.theme.theme_color }}">
   <meta name="color-scheme" content="light dark">
   <script>(function(){try{var t=localStorage.getItem("theme");if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);if(t==="dark"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#0f1b24")}}catch(e){}})()</script>
@@ -15,7 +16,13 @@
   <meta property="og:locale" content="fa_IR">
   <meta property="og:title" content="{% if seo.title %}{{ seo.title }}{% else %}{{ SITE.identity.name }}{% endif %}">
   <meta property="og:type" content="{{ seo.og_type|default:'website' }}">
-  {% if seo.image %}<meta property="og:image" content="{{ seo.image }}">{% endif %}
+  <meta property="og:description" content="{{ seo.description|default:SITE.seo.default_description }}">
+  {% if seo.canonical %}<meta property="og:url" content="{{ seo.canonical }}">{% endif %}
+  {% default_og_image as og_fallback %}{% with og_image=seo.image|default:og_fallback %}
+  {% if og_image %}<meta property="og:image" content="{{ og_image }}">{% endif %}
+  <meta name="twitter:card" content="{% if og_image %}summary_large_image{% else %}summary{% endif %}">
+  {% endwith %}
+  {% if seo.jsonld %}{{ seo.jsonld|ld_json }}{% endif %}
   <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
   <link rel="stylesheet" href="{% static 'css/site.css' %}?v=11">

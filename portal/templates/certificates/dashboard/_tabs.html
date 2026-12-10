@@ -1,0 +1,5 @@
+<nav class="tabs" aria-label="بخش‌های گواهی">
+  <a class="tab{% if tab == 'make' %} is-on{% endif %}" href="{% url 'certs:home' %}">پروژه‌ها</a>
+  <a class="tab{% if tab == 'templates' %} is-on{% endif %}" href="{% url 'certs:templates' %}">قالب‌ها</a>
+  <a class="tab{% if tab == 'signers' %} is-on{% endif %}" href="{% url 'certs:signers' %}">امضاکننده‌ها</a>
+</nav>

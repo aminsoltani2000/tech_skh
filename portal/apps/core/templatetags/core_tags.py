@@ -1,5 +1,12 @@
+import json
+from functools import lru_cache
+
 from django import template
+from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.core.cache import cache
+from django.templatetags.static import static
+from django.utils.safestring import mark_safe
 
 from apps.core.cache import get_version
 from apps.core.embeds import video_embed_url
@@ -132,3 +139,31 @@ def media_items(attachments):
 def file_items(attachments):
     """بقیهٔ پیوست‌ها (فایل، تصویر، لینک) که به‌صورت فهرست دریافت نمایش داده می‌شوند."""
     return [a for a in (attachments or []) if a.kind not in ("video", "audio")]
+
+
+@register.filter
+def ld_json(data):
+    """داده‌ساختاریافتهٔ JSON-LD → <script type="application/ld+json"> امن (جلوگیری از بسته‌شدن زودهنگام تگ)."""
+    if not data:
+        return ""
+    raw = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    raw = raw.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return mark_safe(f'<script type="application/ld+json">{raw}</script>')
+
+
+@lru_cache(maxsize=4)
+def _static_exists(path):
+    try:
+        return bool(finders.find(path))
+    except Exception:  # noqa: BLE001 — نبودن فایل نباید صفحه را خراب کند
+        return False
+
+
+@register.simple_tag(takes_context=True)
+def default_og_image(context):
+    """نشانی مطلق تصویر پیش‌فرض اشتراک‌گذاری (assets.og_image)؛ فقط اگر فایلش واقعاً وجود داشته باشد، وگرنه رشتهٔ خالی."""
+    path = settings.SITE_CONFIG["assets"].get("og_image", "")
+    request = context.get("request")
+    if not path or request is None or not _static_exists(path):
+        return ""
+    return request.build_absolute_uri(static(path))
