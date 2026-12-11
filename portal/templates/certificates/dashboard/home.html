@@ -1,37 +1,22 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}پروژه‌های گواهی{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=2">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs">گواهی‌ها</p><h1>پروژه‌های گواهی و تقدیرنامه</h1>
   <p class="muted">هر پروژه شامل فهرست افراد، قالب و تنظیمات صدور است و ذخیره می‌ماند. فایل نهایی گواهی هیچ‌کس ذخیره نمی‌شود؛ هنگام دریافت یا پیش‌نمایش ساخته می‌شود.
   {% if cert_admin %}<b>شما مدیر هستید و پروژه‌های همهٔ همکاران را می‌بینید.</b>{% else %}شما فقط پروژه‌های خودتان را می‌بینید.{% endif %}</p></div></div>
 {% include "certificates/dashboard/_tabs.html" %}
 
-<div class="cert-grid">
-  <section class="panel">
-    <div class="panel__head"><h2>پروژهٔ جدید</h2></div>
-    {% if not has_templates %}
-      <div class="alert alert--warning"><span>هنوز قالبی نیست. ابتدا <a href="{% url 'certs:template_new' %}">یک قالب بسازید</a> (پس‌زمینه را بارگذاری می‌کنید و متن‌ها را می‌چینید).</span></div>
-    {% endif %}
-    <form method="post" enctype="multipart/form-data" novalidate>{% csrf_token %}
-      {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
-      {% for f in form %}{% include "dashboard/_field.html" %}{% endfor %}
-      <div class="form-actions"><button class="btn" type="submit"{% if not has_templates %} disabled{% endif %}><svg class="ico"><use href="#d-upload"/></svg>خواندن اکسل و ساخت پروژه</button></div>
-      <p class="muted">حداکثر {{ max_rows|fa_num }} ردیف. حداقل یکی از ستون‌های «کد ملی» یا «شمارهٔ پرسنلی» لازم است.</p>
-    </form>
-  </section>
-
-  <section class="panel">
-    <div class="panel__head"><h2>مراحل کار</h2></div>
-    <ol class="cert-steps">
-      <li><b>قالب</b> را یک‌بار طراحی کنید (پس‌زمینه، متن، امضا، مهر و QR).</li>
-      <li><b>پروژه</b> بسازید و اکسل افراد را بدهید؛ ستون‌ها با متغیرهای قالب تطبیق داده و داده‌ها بررسی می‌شود (کد ملی/پرسنلی یکتا، خطاها و هشدارها).</li>
-      <li><b>پیش‌نمایش</b> هر نفر را با همان موتور نهایی ببینید.</li>
-      <li><b>فعال‌سازی</b>: شماره و شناسهٔ QR هر گواهی ثبت می‌شود و لینک دریافت برای افراد باز می‌شود. هر فرد با کد ملی یا شمارهٔ پرسنلی خودش گواهی را می‌گیرد و هر کس با QR اصالت آن را استعلام می‌کند.</li>
-    </ol>
-  </section>
-</div>
+<section class="panel wz-intro">
+  <div class="panel__head"><h2>مراحل ساخت یک پروژه</h2><a class="btn" href="{% url 'certs:project_new' %}"><svg class="ico"><use href="#d-plus"/></svg>پروژهٔ جدید</a></div>
+  <ol class="wz-flow">
+    <li><b>اکسل افراد</b><span>فهرست افراد را بارگذاری کنید.</span></li>
+    <li><b>بررسی و یکتایی</b><span>خطاها، تکراری‌ها و شناسهٔ کد ملی/پرسنلی بررسی می‌شود.</span></li>
+    <li><b>قالب و امضا</b><span>قالب را برگزینید یا بسازید، امضا و QR بگذارید.</span></li>
+    <li><b>تأیید و انتشار</b><span>پیش‌نمایش ببینید و فعال کنید؛ افراد گواهی خود را می‌گیرند.</span></li>
+  </ol>
+</section>
 
 <section class="panel">
   <div class="panel__head"><h2>پروژه‌ها</h2></div>
@@ -46,7 +31,7 @@
     <td>{{ p.template.title|default:"—" }}</td><td class="num">{{ p.n_people|fa_num }}</td><td class="num">{{ p.n_certs|fa_num }}</td>
     <td><span class="badge badge--{% if p.status == 'active' %}published{% elif p.status == 'archived' or p.status == 'inactive' %}archived{% elif p.status == 'ready' %}review{% else %}draft{% endif %}">{{ p.get_status_display }}</span></td>
     <td class="muted">{{ p.updated_at|date:"Y/m/d H:i"|fa_digits }}</td>
-    <td><a class="btn btn--ghost btn--sm" href="{% url 'certs:project' p.pk %}">باز کردن</a></td></tr>
+    <td><a class="btn btn--ghost btn--sm" href="{% url 'certs:project' p.pk %}">{% if p.status == 'active' or p.status == 'inactive' or p.status == 'archived' %}مدیریت{% else %}ادامه{% endif %}</a></td></tr>
   {% empty %}<tr><td colspan="8" class="empty">پروژه‌ای نیست.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>

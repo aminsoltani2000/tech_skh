@@ -171,6 +171,9 @@ CERT_DOWNLOAD_CHUNK = env.int("CERT_DOWNLOAD_CHUNK", default=100)
 CERT_SIGNING_KEY = env("CERT_SIGNING_KEY", default="")
 # نشانی پایهٔ لینک استعلام داخل QR؛ خالی = از همان دامنه‌ای که کاربر با آن وارد شده ساخته می‌شود
 CERT_VERIFY_BASE_URL = env("CERT_VERIFY_BASE_URL", default="")
+# «گواهی‌های من» (صفحهٔ سراسری): فرد با کد ملی یا شمارهٔ پرسنلی همهٔ گواهی‌های فعال خود را در همهٔ پروژه‌ها می‌بیند.
+# شمارهٔ پرسنلی ممکن است بین دو پروژهٔ مختلف تکراری باشد؛ اگر می‌خواهید فقط با کد ملی (یکتا در کشور) جست‌وجو شود False کنید.
+CERT_PORTAL_ALLOW_PERSONNEL = env.bool("CERT_PORTAL_ALLOW_PERSONNEL", default=True)
 
 # سطل زباله: موارد حذف‌شده بیش از این تعداد روز با `manage.py purge_trash` برای همیشه پاک می‌شوند
 TRASH_PURGE_DAYS = env.int("TRASH_PURGE_DAYS", default=30)

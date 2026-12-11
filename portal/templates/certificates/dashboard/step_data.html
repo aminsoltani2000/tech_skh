@@ -1,0 +1,60 @@
+{% extends "dashboard/base.html" %}
+{% load static dash_tags core_tags %}
+{% block title %}بررسی و یکتایی — {{ job.title }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ {{ job.title }}</p><h1>{{ job.title }}</h1>
+  <p class="muted">{{ total|fa_num }} فرد{% if job.sheet %} · برگهٔ «{{ job.sheet }}»{% endif %} · {{ columns|length|fa_num }} ستون · همهٔ تغییرات هنگام ثبت ذخیره می‌شود و می‌توانید هر زمان ادامه دهید.</p></div>
+  <div class="page-head__actions"><a class="btn btn--ghost btn--sm btn--danger-ghost" href="{% url 'certs:project_delete' job.pk %}"><svg class="ico"><use href="#d-trash"/></svg>حذف پروژه</a></div></div>
+{% include "certificates/dashboard/_stepper.html" %}
+
+<div class="kpis">
+  <div class="kpi"><span class="kpi__ico kpi__ico--green"><svg class="ico"><use href="#d-check"/></svg></span><div><small>آمادهٔ صدور</small><b>{{ n_ok|fa_num }}</b></div></div>
+  <a class="kpi kpi--link" href="?f=error#rows"><span class="kpi__ico kpi__ico--rose"><svg class="ico"><use href="#d-alert"/></svg></span><div><small>خطای جدی</small><b>{{ n_err|fa_num }}</b></div></a>
+  <a class="kpi kpi--link" href="?f=dup#rows"><span class="kpi__ico kpi__ico--rose"><svg class="ico"><use href="#d-alert"/></svg></span><div><small>تکراری</small><b>{{ n_dup|fa_num }}</b></div></a>
+  <a class="kpi kpi--link" href="?f=warn#rows"><span class="kpi__ico kpi__ico--amber"><svg class="ico"><use href="#d-bell"/></svg></span><div><small>دارای هشدار</small><b>{{ n_warn|fa_num }}</b></div></a>
+  <a class="kpi kpi--link" href="?f=skipped#rows"><span class="kpi__ico kpi__ico--blue"><svg class="ico"><use href="#d-archive"/></svg></span><div><small>کنار گذاشته</small><b>{{ n_skip|fa_num }}</b></div></a>
+</div>
+
+<div class="cert-grid">
+  <form method="post" action="{% url 'certs:project_settings' job.pk %}" class="panel" novalidate>{% csrf_token %}
+    <input type="hidden" name="step" value="data"><input type="hidden" name="next" value="{% url 'certs:step' job.pk 'data' %}">
+    <div class="panel__head"><h2>۱. ستون‌های شناسه</h2></div>
+    <p class="muted">هر فرد با «کد ملی» یا «شمارهٔ پرسنلی» خودش گواهی می‌گیرد. حداقل یکی لازم است؛ اگر هر دو باشد، هرکدام جدا بررسی یکتایی می‌شود.</p>
+    <div class="two-col">{% for f in form %}{% if f.name == 'national_col' or f.name == 'personnel_col' or f.name == 'lookup_mode' or f.name == 'name_pattern' or f.name == 'ignore_warnings' %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
+    <p class="muted">ستون‌های فایل: {% for c in columns %}<span class="cert-col{% if c == nat_col or c == per_col %} cert-col--id{% endif %}">{{ c }}</span>{% endfor %}</p>
+    <div class="form-actions"><button class="btn" type="submit"><svg class="ico"><use href="#d-save"/></svg>ذخیره و بررسی دوبارهٔ ردیف‌ها</button></div>
+  </form>
+
+  <section class="panel">
+    <div class="panel__head"><h2>۲. نتیجهٔ بررسی یکتایی</h2></div>
+    <ul class="wz-checks">
+      <li class="wz-check {% if nat_col or per_col %}wz-check--ok{% else %}wz-check--bad{% endif %}">{% if nat_col or per_col %}ستون شناسه مشخص است{% if nat_col %} (کد ملی: «{{ nat_col }}»){% endif %}{% if per_col %} (پرسنلی: «{{ per_col }}»){% endif %}{% else %}هیچ ستون شناسه‌ای مشخص نشده است{% endif %}</li>
+      <li class="wz-check {% if uniq.dup_nat %}wz-check--bad{% else %}wz-check--ok{% endif %}">{% if uniq.dup_nat %}{{ uniq.dup_nat|fa_num }} ردیف با کد ملی تکراری{% else %}کد ملی تکراری نیست{% endif %}</li>
+      <li class="wz-check {% if uniq.dup_per %}wz-check--bad{% else %}wz-check--ok{% endif %}">{% if uniq.dup_per %}{{ uniq.dup_per|fa_num }} ردیف با شمارهٔ پرسنلی تکراری{% else %}شمارهٔ پرسنلی تکراری نیست{% endif %}</li>
+      <li class="wz-check {% if uniq.no_id %}wz-check--bad{% else %}wz-check--ok{% endif %}">{% if uniq.no_id %}{{ uniq.no_id|fa_num }} ردیف بدون هیچ شناسه{% else %}همهٔ ردیف‌ها دست‌کم یک شناسه دارند{% endif %}</li>
+      <li class="wz-check {% if uniq.no_name %}wz-check--bad{% else %}wz-check--ok{% endif %}">{% if uniq.no_name %}{{ uniq.no_name|fa_num }} ردیف بدون نام{% else %}نام همهٔ ردیف‌ها پر است{% endif %}</li>
+      <li class="wz-check {% if uniq.bad_nat %}wz-check--warn{% else %}wz-check--ok{% endif %}">{% if uniq.bad_nat %}{{ uniq.bad_nat|fa_num }} کد ملیِ نامعتبر (هشدار؛ مانع صدور نیست){% else %}کد ملی‌های واردشده معتبرند{% endif %}</li>
+    </ul>
+    {% if groups.data %}<div class="alert alert--warning"><div><b>برای ادامه این موارد باید رفع شود:</b><ul>{% for b in groups.data %}<li>{{ b }}</li>{% endfor %}</ul></div></div>
+    {% else %}<div class="alert alert--success"><span>داده‌ها آمادهٔ مرحلهٔ بعد است.</span></div>{% endif %}
+  </section>
+</div>
+
+{% include "certificates/dashboard/_people.html" %}
+
+{% if can_replace %}
+<details class="panel wz-replace" id="replace"><summary>جایگزینی فایل اکسل</summary>
+  <form method="post" action="{% url 'certs:project_excel' job.pk %}" enctype="multipart/form-data" novalidate>{% csrf_token %}
+    {% for f in replace_form %}{% include "dashboard/_field.html" %}{% endfor %}
+    <p class="muted">فهرست افراد، ردیف‌های کنار گذاشته‌شده و تطبیق ستون‌ها از نو شروع می‌شود.</p>
+    <button class="btn btn--ghost btn--sm" type="submit" data-confirm="فهرست فعلی افراد با فایل جدید جایگزین می‌شود. ادامه می‌دهید؟">بارگذاری فایل جدید</button>
+  </form></details>
+{% endif %}
+
+<div class="wz-nav">
+  <a class="btn btn--ghost" href="{% url 'certs:home' %}">ذخیره و خروج</a>
+  {% if groups.data %}<button class="btn" type="button" disabled>مرحلهٔ بعد: قالب و امضا ‹</button>
+  {% else %}<a class="btn" href="{% url 'certs:step' job.pk 'template' %}">مرحلهٔ بعد: قالب و امضا ‹</a>{% endif %}
+</div>
+{% endblock %}

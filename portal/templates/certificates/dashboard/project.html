@@ -1,16 +1,15 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}{{ job.title }}{% endblock %}
-{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=2">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ {{ job.title }}</p><h1>{{ job.title }}
       <span class="badge badge--{% if project.status == 'active' %}published{% elif project.status == 'archived' or project.status == 'inactive' %}archived{% elif project.status == 'ready' %}review{% else %}draft{% endif %}">{{ project.get_status_display }}</span></h1>
-    <p class="muted">{% if cert_admin and project.owner %}سازنده: {{ project.owner.get_full_name|default:project.owner.username }} · {% endif %}قالب: {% if tpl %}<a href="{% url 'certs:template_design' tpl.pk %}?project={{ job.pk }}">{{ tpl.title }}</a>{% else %}—{% endif %} · {{ total|fa_num }} فرد{% if job.sheet %} · برگهٔ «{{ job.sheet }}»{% endif %}
-      · آخرین ذخیره: {{ project.updated_at|date:"Y/m/d H:i"|fa_digits }}</p>
+    <p class="muted">{% if cert_admin and project.owner %}سازنده: {{ project.owner.get_full_name|default:project.owner.username }} · {% endif %}قالب: {% if tpl %}<a href="{% url 'certs:template_design' tpl.pk %}?project={{ job.pk }}">{{ tpl.title }}</a>{% else %}—{% endif %} · {{ total|fa_num }} فرد · آخرین ذخیره: {{ project.updated_at|date:"Y/m/d H:i"|fa_digits }}</p>
     {% if project.description %}<p class="muted">{{ project.description }}</p>{% endif %}</div>
   <div class="page-head__actions">
-    {% if tpl %}<a class="btn btn--ghost btn--sm" href="{% url 'certs:template_design' tpl.pk %}?project={{ job.pk }}"><svg class="ico"><use href="#d-edit"/></svg>{% if tpl_locked %}مشاهدهٔ قالب{% else %}طراحی قالب{% endif %}</a>{% endif %}
+    {% if tpl %}<a class="btn btn--ghost btn--sm" href="{% url 'certs:template_design' tpl.pk %}?project={{ job.pk }}"><svg class="ico"><use href="#d-eye"/></svg>مشاهدهٔ قالب</a>{% endif %}
     {% if project.status == 'active' %}
     <form method="post" action="{% url 'certs:project_status' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="deactivate"><button class="btn btn--ghost btn--sm" type="submit" data-confirm="دریافت گواهی توسط افراد متوقف می‌شود (استعلام QR همچنان کار می‌کند). ادامه می‌دهید؟">غیرفعال‌کردن</button></form>
     {% elif project.status == 'archived' %}
@@ -22,82 +21,33 @@
   </div>
 </div>
 
-<div class="cert-progress" role="progressbar" aria-valuemin="1" aria-valuemax="6" aria-valuenow="{{ step }}">
-  <div class="cert-progress__bar" style="width:{% widthratio step 6 100 %}%"></div>
-  <p>مرحلهٔ {{ step|fa_num }} از ۶ — {% if step == 2 %}ورود اطلاعات افراد{% elif step == 3 %}بررسی داده‌ها و تطبیق ستون‌ها{% elif step == 4 %}طراحی قالب{% elif step == 5 %}پیش‌نمایش و فعال‌سازی{% else %}پروژه فعال است{% endif %}.
-    <small class="muted">همهٔ تغییرات هنگام ثبت ذخیره می‌شود؛ هر زمان می‌توانید از پروژه خارج و از همین‌جا ادامه دهید.</small></p>
-</div>
-
 {% if locked %}<div class="alert alert--warning"><span>پروژه فعال است؛ قالب، فایل افراد و تنظیمات صدور قفل است. برای تغییر، ابتدا پروژه را غیرفعال کنید. ابطال گواهی و ویرایش یک ردیف همچنان ممکن است.</span></div>{% endif %}
 
 <div class="kpis">
-  <div class="kpi"><span class="kpi__ico kpi__ico--green"><svg class="ico"><use href="#d-check"/></svg></span><div><small>آمادهٔ صدور</small><b>{{ n_ok|fa_num }}</b></div></div>
-  <a class="kpi kpi--link" href="?f=error#rows"><span class="kpi__ico kpi__ico--rose"><svg class="ico"><use href="#d-alert"/></svg></span><div><small>خطای جدی</small><b>{{ n_err|fa_num }}</b></div></a>
+  <div class="kpi"><span class="kpi__ico kpi__ico--green"><svg class="ico"><use href="#d-check"/></svg></span><div><small>گواهی صادرشده</small><b>{{ n_issued|fa_num }}</b></div></div>
+  <a class="kpi kpi--link" href="?f=revoked#rows"><span class="kpi__ico kpi__ico--rose"><svg class="ico"><use href="#d-alert"/></svg></span><div><small>باطل‌شده</small><b>{{ n_revoked|fa_num }}</b></div></a>
   <a class="kpi kpi--link" href="?f=warn#rows"><span class="kpi__ico kpi__ico--amber"><svg class="ico"><use href="#d-bell"/></svg></span><div><small>دارای هشدار</small><b>{{ n_warn|fa_num }}</b></div></a>
   <a class="kpi kpi--link" href="?f=skipped#rows"><span class="kpi__ico kpi__ico--blue"><svg class="ico"><use href="#d-archive"/></svg></span><div><small>کنار گذاشته</small><b>{{ n_skip|fa_num }}</b></div></a>
 </div>
 
 <div class="cert-grid cert-grid--job">
   <div>
-    <form method="post" action="{% url 'certs:project_settings' job.pk %}" class="panel" novalidate>{% csrf_token %}
-      <div class="panel__head"><h2>۱. تطبیق ستون‌ها با متغیرهای قالب</h2></div>
-      {% if mapping %}
-      <div class="table-wrap"><table class="tbl cert-map"><thead><tr><th>متغیر در قالب</th><th>ستون اکسل</th><th>وضعیت</th></tr></thead><tbody>
-      {% for m in mapping %}<tr>
-        <td><code class="ltr">{{ '{' }}{{ m.var }}{{ '}' }}</code><input type="hidden" name="var_{{ m.i }}" value="{{ m.var }}"></td>
-        <td><select name="col_{{ m.i }}" aria-label="ستون برای {{ m.var }}"{% if locked %} disabled{% endif %}><option value="">— انتخاب کنید —</option>
-          {% for c in columns %}<option value="{{ c }}"{% if c == m.column %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></td>
-        <td>{% if m.kind == 'exact' %}<span class="badge badge--published">خودکار</span>{% elif m.kind == 'manual' %}<span class="badge badge--draft">انتخاب شما</span>{% elif m.kind == 'guess' %}<span class="badge badge--review">حدس سیستم؛ تأیید کنید</span>{% else %}<span class="badge badge--act-delete">وصل نشده</span>{% endif %}</td></tr>{% endfor %}
-      </tbody></table></div>
-      {% else %}<p class="muted">قالب انتخاب‌شده متغیری ندارد؛ فقط متن ثابت و متغیرهای آماده (شمارهٔ گواهی، تاریخ، عنوان) دارد. در طراح قالب، متغیرها را به شکل {{ '{' }}نام{{ '}' }} می‌نویسید.</p>{% endif %}
-      <p class="muted">ستون‌های فایل: {% for c in columns %}<span class="cert-col">{{ c }}</span>{% endfor %}</p>
-
-      <div class="panel__head"><h2>۲. تنظیمات و شناسه‌های یکتا</h2></div>
-      <div class="two-col">{% for f in form %}{% include "dashboard/_field.html" %}{% endfor %}</div>
-      <div class="form-actions"><button class="btn" type="submit"><svg class="ico"><use href="#d-save"/></svg>ذخیرهٔ تنظیمات و بررسی دوبارهٔ ردیف‌ها</button></div>
-    </form>
-
-    {% if not locked %}
-    <form method="post" action="{% url 'certs:project_excel' job.pk %}" enctype="multipart/form-data" class="panel panel--side" novalidate>{% csrf_token %}
-      <div class="panel__head"><h3>جایگزینی فایل اکسل</h3></div>
-      {% if can_replace %}
-      {% for f in replace_form %}{% include "dashboard/_field.html" %}{% endfor %}
-      <p class="muted">فهرست افراد و ردیف‌های کنار گذاشته‌شده از نو شروع می‌شود.</p>
-      <button class="btn btn--ghost btn--sm" type="submit">بارگذاری فایل جدید</button>
-      {% else %}<p class="muted">گواهی صادر شده است؛ جایگزینی فایل افراد ممکن نیست.</p>{% endif %}
-    </form>
-    {% endif %}
-  </div>
-
-  <div>
-    <section class="panel" id="preview">
-      <div class="panel__head"><h2>۳. پیش‌نمایش</h2>
-        {% if pv %}<span class="muted">ردیف {{ pv.n|fa_num }}: {{ pv.name|default:"—" }}</span>{% endif %}</div>
-      {% if pv %}
-      <div class="cert-prev"><img src="{% url 'certs:project_preview' job.pk pv.n %}" alt="پیش‌نمایش گواهی {{ pv.name }}" loading="lazy"></div>
-      <div class="cert-prev__nav">
-        {% if prev_r %}<a class="btn btn--ghost btn--sm" href="?row={{ prev_r.n }}#preview">‹ قبلی</a>{% else %}<span></span>{% endif %}
-        {% if next_r %}<a class="btn btn--ghost btn--sm" href="?row={{ next_r.n }}#preview">بعدی ›</a>{% endif %}
-      </div>
-      {% if pv.problems %}<ul class="cert-problems">{% for p in pv.problems %}<li class="cert-p cert-p--{{ p.l }}">{{ p.m }}</li>{% endfor %}</ul>{% endif %}
-      {% else %}<p class="empty">ردیفی نیست.</p>{% endif %}
-    </section>
-
     <section class="panel" id="activate">
-      <div class="panel__head"><h2>۴. فعال‌سازی و دریافت</h2></div>
-      {% if blockers %}
-        <div class="alert alert--warning"><div><b>هنوز نمی‌شود پروژه را فعال کرد:</b><ul>{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul></div></div>
-      {% elif project.status == 'active' %}
-        <p><b>{{ n_issued|fa_num }}</b> گواهی صادر شده است{% if n_revoked %} ({{ n_revoked|fa_num }} باطل){% endif %}. افراد از این نشانی گواهی خود را می‌گیرند:</p>
+      <div class="panel__head"><h2>دریافت گواهی توسط افراد</h2></div>
+      {% if project.status == 'active' %}
+        <p>افراد از این نشانی گواهی خود را می‌گیرند:</p>
         <p><input class="ltr" readonly value="{{ urls.receipt }}" onfocus="this.select()" aria-label="لینک دریافت گواهی" style="width:100%"></p>
+        <p class="muted">همین گواهی‌ها در صفحهٔ «گواهی‌های من» سایت هم دیده می‌شوند (دکمهٔ «دریافت گواهی» در صفحهٔ اصلی)؛ فرد همهٔ گواهی‌های خود را از همهٔ پروژه‌های فعال آنجا می‌بیند و می‌تواند یک‌جا (ZIP) بگیرد:</p>
+        <p><input class="ltr" readonly value="{{ urls.portal }}" onfocus="this.select()" aria-label="لینک صفحهٔ گواهی‌های من" style="width:100%"></p>
         <p class="muted">هر فرد با {% if project.lookup_mode == 'national' %}کد ملی{% elif project.lookup_mode == 'personnel' %}شمارهٔ پرسنلی{% else %}کد ملی یا شمارهٔ پرسنلی{% endif %} خودش وارد می‌شود. تلاش‌های پیاپی ناموفق محدود می‌شود.</p>
         {% if n_ok > n_issued %}<form method="post" action="{% url 'certs:project_activate' job.pk %}" class="inline-form">{% csrf_token %}<button class="btn btn--sm" type="submit">صدور گواهی برای {{ n_ok|add:'0' }} فردِ بدون گواهی</button></form>{% endif %}
-        <h3>آمار ۳۰ روز گذشته</h3>
-        <ul class="cert-stats"><li>دریافت موفق: <b>{{ stats.receipt_ok|default:0|fa_num }}</b></li><li>جست‌وجوی ناموفق: <b>{{ stats.receipt_fail|default:0|fa_num }}</b></li><li>دانلود PNG: <b>{{ stats.dl_png|default:0|fa_num }}</b></li><li>دانلود PDF: <b>{{ stats.dl_pdf|default:0|fa_num }}</b></li><li>استعلام QR: <b>{{ stats.verify|default:0|fa_num }}</b></li><li>خطای تولید: <b>{{ stats.error|default:0|fa_num }}</b></li></ul>
-      {% else %}
-        <p><b>{{ n_ok|fa_num }}</b> گواهی آمادهٔ صدور است{% if n_skip %} ({{ n_skip|fa_num }} ردیف کنار گذاشته شد){% endif %}. با فعال‌سازی، شمارهٔ هر گواهی و شناسهٔ QR آن ثبت می‌شود و قالب قفل می‌شود.</p>
-        <form method="post" action="{% url 'certs:project_activate' job.pk %}" class="inline-form">{% csrf_token %}<button class="btn" type="submit" data-confirm="پروژه فعال می‌شود و قالب و فهرست افراد قفل می‌شود. ادامه می‌دهید؟">فعال‌سازی پروژه</button></form>
-      {% endif %}
+      {% elif project.status == 'inactive' %}
+        <p class="muted">دریافت متوقف است (استعلام QR کار می‌کند). برای باز کردن دوباره، پروژه را فعال کنید.</p>
+        {% if blockers %}<div class="alert alert--warning"><div><b>هنوز نمی‌شود فعال کرد:</b><ul>{% for b in blockers %}<li>{{ b }}</li>{% endfor %}</ul></div></div>
+        {% else %}<form method="post" action="{% url 'certs:project_activate' job.pk %}" class="inline-form">{% csrf_token %}<button class="btn" type="submit">فعال‌سازی دوباره</button></form>{% endif %}
+      {% else %}<p class="muted">این پروژه بایگانی شده است.</p>{% endif %}
+      <h3>آمار ۳۰ روز گذشته</h3>
+      <ul class="cert-stats"><li>دریافت موفق: <b>{{ stats.receipt_ok|default:0|fa_num }}</b></li><li>جست‌وجوی ناموفق: <b>{{ stats.receipt_fail|default:0|fa_num }}</b></li><li>دانلود PNG: <b>{{ stats.dl_png|default:0|fa_num }}</b></li><li>دانلود PDF: <b>{{ stats.dl_pdf|default:0|fa_num }}</b></li><li>استعلام QR: <b>{{ stats.verify|default:0|fa_num }}</b></li><li>خطای تولید: <b>{{ stats.error|default:0|fa_num }}</b></li></ul>
       {% if not blockers and parts %}
         <h3>دانلود گروهی برای بایگانی شخصی</h3>
         <div class="table-wrap"><table class="tbl"><thead><tr><th>قسمت</th><th>ردیف‌ها</th><th>ZIP (هر گواهی یک PDF جدا)</th></tr></thead><tbody>
@@ -107,37 +57,26 @@
         <p class="muted">فایل‌ها در لحظه ساخته و ذخیره نمی‌شوند.</p>
       {% endif %}
     </section>
+
+    <form method="post" action="{% url 'certs:project_settings' job.pk %}" class="panel" novalidate>{% csrf_token %}
+      <input type="hidden" name="step" value="manage">
+      <div class="panel__head"><h2>اطلاعات پروژه</h2></div>
+      <div class="two-col">{% for f in form %}{% if f.name == 'title' or f.name == 'description' or f.name == 'issuer_name' or f.name == 'lookup_mode' %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
+      <div class="form-actions"><button class="btn btn--ghost btn--sm" type="submit">ذخیره</button></div>
+    </form>
   </div>
+
+  <section class="panel" id="preview">
+    <div class="panel__head"><h2>پیش‌نمایش</h2>{% if pv %}<span class="muted">ردیف {{ pv.n|fa_num }}: {{ pv.name|default:"—" }}</span>{% endif %}</div>
+    {% if pv and tpl %}
+    <div class="cert-prev"><img src="{% url 'certs:project_preview' job.pk pv.n %}" alt="پیش‌نمایش گواهی {{ pv.name }}" loading="lazy"></div>
+    <div class="cert-prev__nav">
+      {% if prev_r %}<a class="btn btn--ghost btn--sm" href="?row={{ prev_r.n }}#preview">‹ قبلی</a>{% else %}<span></span>{% endif %}
+      {% if next_r %}<a class="btn btn--ghost btn--sm" href="?row={{ next_r.n }}#preview">بعدی ›</a>{% endif %}
+    </div>
+    {% else %}<p class="empty">ردیفی نیست.</p>{% endif %}
+  </section>
 </div>
 
-<section class="panel" id="rows">
-  <div class="panel__head"><h2>افراد</h2>
-    <div class="page-head__actions">
-      {% if n_err %}<form method="post" action="{% url 'certs:project_rows' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="skip_errors"><button class="btn btn--ghost btn--sm" type="submit">کنار گذاشتن همهٔ ردیف‌های خطادار</button></form>{% endif %}
-      {% if n_skip %}<form method="post" action="{% url 'certs:project_rows' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="unskip_all"><button class="btn btn--ghost btn--sm" type="submit">برگرداندن همه</button></form>{% endif %}
-    </div></div>
-  <form method="get" class="toolbar"><div class="search-box"><svg class="ico"><use href="#d-search"/></svg><input name="q" value="{{ q }}" maxlength="100" placeholder="جستجوی نام، شماره گواهی یا مقدار ستون‌ها" aria-label="جستجو"></div>
-    <select name="f" onchange="this.form.submit()" aria-label="فیلتر"><option value="">همهٔ ردیف‌ها</option><option value="error"{% if flt == 'error' %} selected{% endif %}>خطای جدی</option><option value="warn"{% if flt == 'warn' %} selected{% endif %}>دارای هشدار</option><option value="skipped"{% if flt == 'skipped' %} selected{% endif %}>کنار گذاشته</option><option value="revoked"{% if flt == 'revoked' %} selected{% endif %}>باطل‌شده</option></select>
-    <button class="btn btn--ghost btn--sm" type="submit">اعمال</button></form>
-  <div class="table-wrap"><table class="tbl"><thead><tr><th>#</th><th>نام</th>{% for c in sample_cols %}<th class="hide-m">{{ c }}</th>{% endfor %}<th>شمارهٔ گواهی</th><th>وضعیت</th><th></th></tr></thead><tbody>
-  {% for r in rows %}<tr class="{% if r.skipped %}cert-row--skip{% endif %}">
-    <td class="num">{{ r.n|fa_num }}</td><td>{{ r.name|default:"—" }}</td>
-    {% for c in sample_cols %}<td class="hide-m">{{ r.data|get_item:c }}</td>{% endfor %}
-    <td class="ltr">{% if r.issued %}{{ r.serial }}{% else %}<span class="muted">—</span>{% endif %}</td>
-    <td>{% if r.cert_status == 'revoked' %}<span class="badge badge--act-delete">باطل‌شده</span>{% elif r.issued %}<span class="badge badge--published">صادرشده</span>{% elif r.skipped %}<span class="badge badge--archived">کنار گذاشته</span>{% elif r.has_error %}<span class="badge badge--act-delete">خطا</span>{% elif r.problems %}<span class="badge badge--review">هشدار</span>{% else %}<span class="badge badge--published">سالم</span>{% endif %}
-      {% for p in r.problems %}<small class="cert-p cert-p--{{ p.l }}">{{ p.m }}</small>{% endfor %}</td>
-    <td class="nowrap"><a class="btn btn--ghost btn--sm" href="?row={{ r.n }}#preview">پیش‌نمایش</a>
-      <a class="btn btn--ghost btn--sm" href="{% url 'certs:project_row_edit' job.pk r.n %}">ویرایش</a>
-      {% if r.included and not blockers %}<a class="btn btn--ghost btn--sm" href="{% url 'certs:project_download_one' job.pk r.n 'pdf' %}">PDF</a>{% endif %}
-      {% if r.issued %}
-        <form method="post" action="{% url 'certs:cert_revoke' job.pk r.n %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
-          {% if r.cert_status == 'revoked' %}<input type="hidden" name="action" value="reinstate"><button class="btn btn--ghost btn--sm" type="submit">بازگردانی اعتبار</button>
-          {% else %}<input type="hidden" name="action" value="revoke"><button class="btn btn--ghost btn--sm btn--danger-ghost" type="submit" data-confirm="این گواهی باطل می‌شود؛ QR آن «باطل‌شده» نشان می‌دهد و فرد دیگر نمی‌تواند آن را دریافت کند. ادامه می‌دهید؟">ابطال</button>{% endif %}</form>
-      {% else %}
-        <form method="post" action="{% url 'certs:project_rows' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="n" value="{{ r.n }}"><input type="hidden" name="action" value="{% if r.skipped %}unskip{% else %}skip{% endif %}"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn--ghost btn--sm" type="submit">{% if r.skipped %}برگرداندن{% else %}کنار گذاشتن{% endif %}</button></form>
-      {% endif %}</td></tr>
-  {% empty %}<tr><td colspan="{{ sample_cols|length|add:5 }}" class="empty">ردیفی با این فیلتر نیست.</td></tr>{% endfor %}
-  </tbody></table></div>
-  {% include "core/public/_pagination.html" %}
-</section>
+{% include "certificates/dashboard/_people.html" %}
 {% endblock %}

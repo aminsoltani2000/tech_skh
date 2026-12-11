@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load static core_tags %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4">{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap"><h1>گواهی‌های من</h1><p class="muted">{{ name }}</p></div></section>
+<section class="section"><div class="wrap">
+  <div class="my-bar">
+    <p class="my-bar__count"><b>{{ items|length|fa_digits }}</b> گواهی برای شما پیدا شد</p>
+    <div class="my-bar__actions">
+      {% if n_valid > 1 %}
+      <a class="btn" href="{% url 'certificates:my_zip' 'pdf' %}">دانلود همه (ZIP از PDF)</a>
+      <a class="btn btn--ghost" href="{% url 'certificates:my_zip' 'png' %}">دانلود همه (ZIP از تصویر)</a>
+      {% endif %}
+      <a class="btn btn--ghost" href="{% url 'certificates:my' %}">جست‌وجوی دیگر</a>
+    </div>
+  </div>
+  <ul class="my-grid">
+    {% for it in items %}
+    <li class="my-card{% if not it.cert.is_valid %} my-card--bad{% endif %}">
+      {% if it.cert.is_valid %}
+      <a class="my-card__img" href="{% url 'certificates:my_detail' it.cert.verify_id %}" aria-label="مشاهدهٔ گواهی {{ it.project.title }}"><img src="{% url 'certificates:my_thumb' it.cert.verify_id %}" alt="گواهی {{ it.project.title }}" loading="lazy" decoding="async"></a>
+      {% else %}
+      <div class="my-card__img my-card__img--bad"><span>باطل شده</span></div>
+      {% endif %}
+      <div class="my-card__body">
+        <h2>{{ it.project.title }}</h2>
+        <p class="muted">شمارهٔ <span class="ltr">{{ it.cert.serial|fa_digits }}</span>{% if it.date %} · {{ it.date|fa_digits }}{% endif %}</p>
+        {% if it.cert.is_valid %}
+        <div class="my-card__actions">
+          <a class="btn btn--sm" href="{% url 'certificates:my_detail' it.cert.verify_id %}">مشاهده</a>
+          <a class="btn btn--sm btn--ghost" href="{% url 'certificates:my_download' it.cert.verify_id 'pdf' %}">PDF</a>
+          <a class="btn btn--sm btn--ghost" href="{% url 'certificates:my_download' it.cert.verify_id 'png' %}">PNG</a>
+        </div>
+        {% else %}<p class="muted">این گواهی باطل شده است؛ برای اطلاعات بیشتر با برگزارکننده تماس بگیرید.</p>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="muted">برای حفظ حریم خصوصی، این صفحه چند دقیقه پس از جست‌وجو بسته می‌شود. برای اطمینان از اصالت هر گواهی، می‌توان QR روی آن را اسکن کرد.</p>
+</div></section>
+{% endblock %}

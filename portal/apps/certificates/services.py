@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -33,7 +34,7 @@ from apps.core.jalali import gregorian_to_jalali
 from . import excel, rendering
 from .design import BUILTIN_VARIABLES, external_variables, norm_name
 from .fonts import make_resolver
-from .models import Certificate, CertProject, CertStatus, Participant, ProjectStatus, Signer
+from .models import Certificate, CertProject, CertStatus, LookupMode, Participant, ProjectStatus, Signer
 from .pdfwriter import PdfBuilder
 
 logger = logging.getLogger(__name__)
@@ -217,10 +218,10 @@ class Job:
 
     # ── ساخت/بارگذاری ──
     @classmethod
-    def create(cls, user, template, title, columns, rows, sheet="", description=""):
+    def create(cls, user, template, title, columns, rows, sheet="", description=""):  # template اختیاری است (قالب در مرحلهٔ ۳ انتخاب می‌شود)
         nat_col, per_col = excel.detect_identifier_columns(columns)
         project = CertProject.objects.create(
-            owner=user, title=(title or template.title)[:200], description=description, template=template,
+            owner=user, title=(title or (template.title if template else "پروژهٔ جدید"))[:200], description=description, template=template,
             sheet=sheet, columns=list(columns), name_pattern=excel.guess_name_pattern(columns),
             issue_date=timezone.localdate(), national_col=nat_col, personnel_col=per_col,
             status=ProjectStatus.CONFIGURING,
@@ -397,24 +398,24 @@ class Job:
             probs = row.problems
             if not part.skipped:
                 if (has_nat_col or has_per_col) and not part.national_key and not part.personnel_key:
-                    probs.append({"l": "error", "m": "هیچ‌کدام از «کد ملی» و «شمارهٔ پرسنلی» وارد نشده است (حداقل یکی لازم است)."})
+                    probs.append({"l": "error", "k": "no_id", "m": "هیچ‌کدام از «کد ملی» و «شمارهٔ پرسنلی» وارد نشده است (حداقل یکی لازم است)."})
                 if part.national_key and nat_count[part.national_key] > 1:
                     others = [str(r) for r in nat_rows[part.national_key] if r != part.row_no]
-                    probs.append({"l": "error", "m": f"کد ملی تکراری (ردیف‌های {'، '.join(others)})."})
+                    probs.append({"l": "error", "k": "dup_nat", "m": f"کد ملی تکراری (ردیف‌های {'، '.join(others)})."})
                 if part.personnel_key and per_count[part.personnel_key] > 1:
                     others = [str(r) for r in per_rows[part.personnel_key] if r != part.row_no]
-                    probs.append({"l": "error", "m": f"شمارهٔ پرسنلی تکراری (ردیف‌های {'، '.join(others)})."})
+                    probs.append({"l": "error", "k": "dup_per", "m": f"شمارهٔ پرسنلی تکراری (ردیف‌های {'، '.join(others)})."})
                 if not row.name:
-                    probs.append({"l": "error", "m": "نام صاحب گواهی خالی است."})
+                    probs.append({"l": "error", "k": "no_name", "m": "نام صاحب گواهی خالی است."})
                 if not project.ignore_warnings:
                     for v in variables:
                         col = mapped.get(v)
                         if col and not str(part.data.get(col, "")).strip():
-                            probs.append({"l": "warn", "m": f"مقدار «{v}» خالی است."})
+                            probs.append({"l": "warn", "k": "empty_var", "m": f"مقدار «{v}» خالی است."})
                     for c in nat_cols:
                         val = str(part.data.get(c, "")).strip()
                         if val and not excel.valid_national_code(val):
-                            probs.append({"l": "warn", "m": f"«{c}» معتبر به نظر نمی‌رسد."})
+                            probs.append({"l": "warn", "k": "bad_nat", "m": f"«{c}» معتبر به نظر نمی‌رسد."})
                     if mode == "national" and not part.national_key:
                         probs.append({"l": "warn", "m": "کد ملی ندارد؛ با روش دریافتِ «فقط کد ملی» نمی‌تواند گواهی بگیرد."})
                     if mode == "personnel" and not part.personnel_key:
@@ -436,36 +437,52 @@ class Job:
     def participant(self, n: int):
         return next((p for p in self.participants() if p.row_no == n), None)
 
-    def blockers(self) -> list:
-        """دلایلی که هنوز نمی‌شود پروژه را فعال کرد/گواهی ساخت."""
-        out = []
+    def blocker_groups(self) -> dict:
+        """موانع صدور به‌تفکیک مرحله: data (مرحلهٔ ۲)، template (مرحلهٔ ۳)، issue (مرحلهٔ ۴)."""
         tpl = self.template
-        if tpl is None:
-            return ["قالب این پروژه حذف شده است."]
-        if not tpl.design:
-            out.append("قالب هنوز طراحی نشده است.")
+        data, tp, issue = [], [], []
         if not (_all_cols(self.columns, self.project.national_col) or _all_cols(self.columns, self.project.personnel_col)):
-            out.append("ستون «کد ملی» یا «شمارهٔ پرسنلی» مشخص نشده است (حداقل یکی لازم است).")
-        state = self.mapping_state()
-        miss = [m["var"] for m in state if not m["column"]]
-        if miss:
-            out.append("این متغیرها به ستونی وصل نشده‌اند: " + "، ".join(miss))
-        guess = [m for m in state if m["kind"] == "guess"]
-        if guess:
-            out.append("تطبیق حدسی را تأیید کنید (دکمهٔ «ذخیرهٔ تنظیمات»): "
-                       + "، ".join(f"{m['var']} ← {m['column']}" for m in guess))
-        if not self.issue_date:
-            out.append("تاریخ صدور را مشخص کنید.")
+            data.append("ستون «کد ملی» یا «شمارهٔ پرسنلی» مشخص نشده است (حداقل یکی لازم است).")
         rows = self.rows()
         n_err = sum(1 for r in rows if r.has_error and not r.skipped)
         if n_err:
-            out.append(f"{n_err} ردیف خطا دارد؛ اصلاح یا کنار بگذارید.")
+            data.append(f"{n_err} ردیف خطا دارد؛ اصلاح یا کنار بگذارید.")
         if not any(r.included for r in rows):
-            out.append("هیچ ردیف سالمی برای ساخت نمانده است.")
-        ids = tpl.signer_ids
-        if ids and Signer.objects.filter(pk__in=ids, is_active=True).count() != len(ids):
-            out.append("یکی از امضاکننده‌های قالب غیرفعال یا حذف شده است.")
-        return out
+            data.append("هیچ ردیف سالمی برای ساخت نمانده است.")
+        if tpl is None:
+            tp.append("قالبی برای این پروژه انتخاب نشده است.")
+        else:
+            if not tpl.design:
+                tp.append("قالب هنوز طراحی نشده است.")
+            state = self.mapping_state()
+            miss = [m["var"] for m in state if not m["column"]]
+            if miss:
+                tp.append("این متغیرها به ستونی وصل نشده‌اند: " + "، ".join(miss))
+            guess = [m for m in state if m["kind"] == "guess"]
+            if guess:
+                tp.append("تطبیق حدسی را تأیید کنید (دکمهٔ «تأیید تطبیق ستون‌ها»): "
+                          + "، ".join(f"{m['var']} ← {m['column']}" for m in guess))
+            ids = tpl.signer_ids
+            if ids and Signer.objects.filter(pk__in=ids, is_active=True).count() != len(ids):
+                tp.append("یکی از امضاکننده‌های قالب غیرفعال یا حذف شده است.")
+        if not self.issue_date:
+            issue.append("تاریخ صدور را مشخص کنید.")
+        return {"data": data, "template": tp, "issue": issue}
+
+    def blockers(self) -> list:
+        """دلایلی که هنوز نمی‌شود پروژه را فعال کرد/گواهی ساخت (به ترتیب مراحل)."""
+        g = self.blocker_groups()
+        return g["data"] + g["template"] + g["issue"]
+
+    def uniqueness_summary(self) -> dict:
+        """شمارش مشکلات داده برای مرحلهٔ «بررسی و یکتایی» (فقط ردیف‌های کنار نگذاشته‌شده)."""
+        c = Counter()
+        for r in self.rows():
+            if r.skipped:
+                continue
+            for k in {p.get("k") for p in r.problems if p.get("k")}:
+                c[k] += 1
+        return dict(c)
 
     def included_rows(self) -> list:
         return [r for r in self.rows() if r.included]
@@ -618,5 +635,77 @@ def build_zip(job: Job, rows, request=None):
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as zf:   # PDF خودش فشرده است
         for r in rows:
             zf.writestr(f"{r.n:04d}-{safe_filename(r.name)}.pdf", pdf_bytes(job, r, request))
+    tmp.seek(0)
+    return tmp
+
+
+# ───────────────────────── «گواهی‌های من»: جست‌وجوی سراسری در همهٔ پروژه‌های فعال ─────────────────────────
+PORTAL_MAX_CERTS = 40          # سقف تعداد گواهی در یک نتیجه (جلوگیری از ZIP بسیار سنگین)
+PORTAL_THUMB_WIDTH = 560
+
+
+def portal_allow_personnel() -> bool:
+    return bool(getattr(settings, "CERT_PORTAL_ALLOW_PERSONNEL", True))
+
+
+def find_portal_certificates(raw) -> list:
+    """
+    همهٔ گواهی‌های صادرشدهٔ یک نفر در پروژه‌های «فعال» (جدیدترین اول).
+    * کد ملی در همهٔ پروژه‌ها تطبیق می‌خورد؛ شمارهٔ پرسنلی فقط اگر CERT_PORTAL_ALLOW_PERSONNEL روشن باشد.
+    * روش دریافتِ خودِ هر پروژه (lookup_mode) رعایت می‌شود.
+    * اگر در یک پروژه بیش از یک نفر با این کد منطبق باشد (ابهام)، آن پروژه برای ایمنی نمایش داده نمی‌شود.
+    """
+    key = excel.lookup_key(raw)
+    if len(key) < 4:
+        return []
+    q = Q(project__lookup_mode__in=[LookupMode.EITHER, LookupMode.NATIONAL], national_key=key)
+    if portal_allow_personnel():
+        q |= Q(project__lookup_mode__in=[LookupMode.EITHER, LookupMode.PERSONNEL], personnel_key=key)
+    parts = list(
+        Participant.objects.filter(q, project__status=ProjectStatus.ACTIVE, skipped=False, certificate__isnull=False)
+        .select_related("certificate", "project", "project__template")
+        .order_by("-certificate__issued_at", "-project_id")[:PORTAL_MAX_CERTS * 3]
+    )
+    per_project = Counter(p.project_id for p in parts)
+    out = []
+    for p in parts:
+        if per_project[p.project_id] != 1:
+            continue
+        cert = p.certificate
+        cert.participant, cert.project = p, p.project      # بدون کوئری اضافه
+        out.append(cert)
+    return out[:PORTAL_MAX_CERTS]
+
+
+def portal_filename(project, serial: str, fmt: str, used=None) -> str:
+    """نام فایل = عنوان دوره/پروژه؛ اگر دو گواهی هم‌عنوان بودند، شمارهٔ گواهی به نام اضافه می‌شود."""
+    base = safe_filename(project.title, 80)
+    name = f"{base}.{fmt}"
+    if used is not None:
+        if name in used:
+            name = f"{base} ({safe_filename(serial, 30)}).{fmt}"
+        used.add(name)
+    return name
+
+
+def portal_bytes(cert: Certificate, fmt: str, request=None, max_width=None):
+    """→ (bytes, content_type) برای یک گواهی؛ fmt: jpg | png | pdf. هرگز ذخیره نمی‌شود."""
+    job = Job(cert.project)
+    row = row_for_participant(cert.participant, cert)
+    if fmt == "jpg":
+        return jpeg_bytes(job, row, request, max_width=max_width or PREVIEW_WIDTH), "image/jpeg"
+    if fmt == "png":
+        return png_bytes(job, row, request), "image/png"
+    return pdf_bytes(job, row, request), "application/pdf"
+
+
+def build_portal_zip(certs, fmt: str, request=None):
+    """ZIP همهٔ گواهی‌های معتبر یک نفر؛ هر فایل با نام عنوان دوره."""
+    tmp = tempfile.SpooledTemporaryFile(max_size=32 * 1024 * 1024)
+    used = set()
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as zf:        # PDF/PNG خودش فشرده است
+        for cert in certs:
+            data, _ = portal_bytes(cert, fmt, request)
+            zf.writestr(portal_filename(cert.project, cert.serial, fmt, used), data)
     tmp.seek(0)
     return tmp

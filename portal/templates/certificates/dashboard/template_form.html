@@ -1,14 +1,14 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}{% if is_new %}قالب جدید{% else %}ویرایش قالب{% endif %}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=1">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
 {% block content %}
-<div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:templates' %}">قالب‌ها</a></p><h1>{% if is_new %}قالب جدید{% else %}ویرایش «{{ obj.title }}»{% endif %}</h1></div></div>
+<div class="page-head"><div><p class="crumbs">{% if job %}<a href="{% url 'certs:step' job.pk 'template' %}">پروژهٔ «{{ job.title }}» ‹ قالب و امضا</a>{% else %}<a href="{% url 'certs:templates' %}">قالب‌ها</a>{% endif %}</p><h1>{% if is_new %}قالب جدید{% else %}ویرایش «{{ obj.title }}»{% endif %}</h1></div></div>
 <form method="post" enctype="multipart/form-data" class="panel narrow" novalidate>{% csrf_token %}
   {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
   {% for f in form %}{% include "dashboard/_field.html" %}{% endfor %}
   {% if not is_new %}<p class="muted">اگر پس‌زمینهٔ تازه بدهید، موقعیت‌های چیده‌شده می‌ماند؛ اندازهٔ تصویر تازه بهتر است با قبلی یکی باشد.</p>{% endif %}
   <div class="form-actions"><button class="btn" type="submit">{% if is_new %}ساخت و رفتن به طراح{% else %}ذخیره{% endif %}</button>
-    <a class="btn btn--ghost" href="{% url 'certs:templates' %}">انصراف</a></div>
+    <a class="btn btn--ghost" href="{% if job %}{% url 'certs:step' job.pk 'template' %}{% else %}{% url 'certs:templates' %}{% endif %}">انصراف</a></div>
 </form>
 {% endblock %}

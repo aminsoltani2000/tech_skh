@@ -1,0 +1,14 @@
+{% load core_tags dash_tags %}
+{# نوار مراحل ساخت پروژهٔ گواهی؛ ورودی: stepper = [{key,label,n,url,state}] #}
+<nav class="wz" aria-label="مراحل ساخت پروژه">
+  <ol class="wz__list">
+    {% for s in stepper %}
+    <li class="wz__item wz__item--{{ s.state }}"{% if s.state == 'current' %} aria-current="step"{% endif %}>
+      {% if s.url %}<a class="wz__link" href="{{ s.url }}">{% else %}<span class="wz__link">{% endif %}
+        <span class="wz__num" aria-hidden="true">{% if s.state == 'done' %}✓{% elif s.state == 'attention' %}!{% else %}{{ s.n|fa_num }}{% endif %}</span>
+        <span class="wz__label">{{ s.label }}</span>
+      {% if s.url %}</a>{% else %}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</nav>

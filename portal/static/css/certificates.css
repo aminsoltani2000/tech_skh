@@ -85,3 +85,62 @@ li.cert-p{padding:6px 10px;background:#fff7e6;border-inline-start:3px solid #e0a
 .cert-progress__bar{height:6px;background:#1479a0;margin-bottom:8px;max-width:100%}
 .cert-progress p{margin:0}
 .cert-stats{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 18px}
+
+/* ───── مراحل ساخت پروژه (wizard) ───── */
+.wz{margin:0 0 16px}
+.wz__list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#fff;border:1px solid var(--line,#dde4ea)}
+.wz__item{position:relative;border-inline-end:1px solid var(--line,#dde4ea)}.wz__item:last-child{border-inline-end:0}
+.wz__link{display:flex;align-items:center;gap:10px;padding:12px 14px;color:var(--ink-2,#445);text-decoration:none;min-height:56px}
+a.wz__link:hover{background:var(--tint,#f3f8fb)}
+.wz__num{flex:none;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;border:2px solid #b9c4cd;font-weight:800;font-size:.9rem;background:#fff;color:#667}
+.wz__label{font-weight:700;font-size:.95rem;line-height:1.4}
+.wz__item--current{background:var(--tint,#e8f4f9);box-shadow:inset 0 -3px 0 var(--primary,#1479a0)}
+.wz__item--current .wz__num{background:var(--primary,#1479a0);border-color:var(--primary,#1479a0);color:#fff}
+.wz__item--current .wz__label{color:var(--primary,#1479a0)}
+.wz__item--done .wz__num{background:#1b7a3a;border-color:#1b7a3a;color:#fff}
+.wz__item--attention .wz__num{background:#e0a100;border-color:#e0a100;color:#fff}
+.wz__item--todo .wz__label{color:#667;font-weight:600}
+@media (max-width:760px){
+  .wz__list{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .wz__link{flex-direction:column;gap:4px;padding:8px 4px;text-align:center;min-height:0}
+  .wz__label{font-size:.72rem}.wz__num{width:26px;height:26px;font-size:.8rem}
+}
+.wz-card{max-width:760px}
+.wz-hint{background:#f4f8fb;border-inline-start:3px solid var(--primary,#1479a0);padding:10px 14px;margin:12px 0;font-size:.9rem;line-height:1.9}
+.wz-hint ul{margin:4px 0 0;padding-inline-start:20px}
+.wz-checks{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.wz-check{position:relative;padding:7px 38px 7px 10px;background:#f7f9fb;border:1px solid #e3e8ec;line-height:1.7;font-size:.92rem}
+.wz-check::before{content:"";position:absolute;inset-inline-start:auto;right:10px;top:50%;transform:translateY(-50%);width:20px;height:20px;border-radius:50%;text-align:center;line-height:20px;font-size:.8rem;font-weight:800;color:#fff}
+.wz-check--ok::before{content:"✓";background:#1b7a3a}.wz-check--bad::before{content:"✕";background:#b3261e}.wz-check--warn::before{content:"!";background:#e0a100}
+.wz-check--bad{background:#fdecea;border-color:#f3c9c5}.wz-check--warn{background:#fff7e6;border-color:#f1dca8}
+.wz-check a{margin-inline-start:8px;font-size:.85rem}
+.wz-nav{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:18px 0 6px;position:sticky;bottom:0;background:var(--bg,#f4f6f8);padding:10px 0;z-index:5}
+.wz-nav .btn[disabled]{opacity:.5;cursor:not-allowed}
+.wz-flow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;counter-reset:wz}
+.wz-flow li{counter-increment:wz;display:grid;gap:4px;padding:12px 14px 12px 12px;background:#f7f9fb;border:1px solid #e3e8ec;position:relative}
+.wz-flow li::before{content:counter(wz);display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--primary,#1479a0);color:#fff;font-weight:800;font-size:.85rem;margin-bottom:2px}
+.wz-flow span{color:#556;font-size:.88rem;line-height:1.8}
+@media (max-width:1000px){.wz-flow{grid-template-columns:1fr 1fr}}@media (max-width:560px){.wz-flow{grid-template-columns:1fr}}
+.wz-signers{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+.wz-signers li{display:flex;align-items:center;gap:10px;border:1px solid #e3e8ec;padding:8px 10px;background:#fff}
+.wz-signers span{display:grid;line-height:1.5}
+.wz-replace summary{cursor:pointer;font-weight:700}.wz-replace[open] summary{margin-bottom:10px}
+.cert-tpl--on{outline:3px solid var(--primary,#1479a0);outline-offset:-3px}
+.cert-col--id{background:#e8f4f9;border-color:var(--primary,#1479a0);font-weight:700}
+.kpis .kpi{min-width:0}
+
+/* ───── «گواهی‌های من» (صفحهٔ سراسری دریافت) ───── */
+.my-bar{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;justify-content:space-between;background:#fff;box-shadow:0 0 14px rgba(0,0,0,.12);padding:14px 18px;margin-bottom:18px}
+.my-bar__count{margin:0;font-size:1.05rem}
+.my-bar__actions{display:flex;flex-wrap:wrap;gap:8px}
+.my-grid{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px}
+.my-card{background:#fff;box-shadow:0 0 14px rgba(0,0,0,.12);display:flex;flex-direction:column;min-width:0}
+.my-card__img{display:block;background:#eef1f4;aspect-ratio:1.414/1;overflow:hidden}
+.my-card__img img{width:100%;height:100%;object-fit:cover;display:block;background:#fff}
+.my-card__img--bad{display:grid;place-items:center;color:#b3261e;font-weight:800;font-size:1.2rem}
+.my-card__body{padding:12px 14px 14px;display:grid;gap:6px;align-content:start}
+.my-card__body h2{margin:0;font-size:1.05rem;line-height:1.7;overflow-wrap:anywhere}
+.my-card__body p{margin:0}
+.my-card__actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.my-card--bad{border-top:4px solid #b3261e}
+@media (max-width:520px){.my-bar__actions .btn{flex:1 1 100%;text-align:center}.my-grid{grid-template-columns:1fr}}

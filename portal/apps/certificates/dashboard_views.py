@@ -96,12 +96,54 @@ def _limit(request, scope, n=120):
 
 
 # ───────────────────────── پروژه‌ها ─────────────────────────
+BASE = "/dashboard/certificates/"
+STEP_ORDER = ("data", "template", "publish")
+STEP_LABELS = {"excel": "اکسل افراد", "data": "بررسی و یکتایی", "template": "قالب و امضا", "publish": "تأیید و انتشار"}
+MANAGE_STATUSES = (ProjectStatus.ACTIVE, ProjectStatus.INACTIVE, ProjectStatus.ARCHIVED)
+
+
 def _project_urls(project, request):
-    return {"receipt": services.receipt_url(project.public_slug, request)}
+    path = reverse("certificates:my")
+    base = (getattr(settings, "CERT_VERIFY_BASE_URL", "") or "").rstrip("/")
+    return {"receipt": services.receipt_url(project.public_slug, request),
+            "portal": base + path if base else request.build_absolute_uri(path)}
+
+
+def _safe_next(request, default):
+    """فقط آدرس‌های داخل بخش گواهی (جلوگیری از open redirect)."""
+    nxt = request.POST.get("next") or request.GET.get("next") or ""
+    return nxt if nxt.startswith(BASE) and not nxt.startswith("//") else default
+
+
+def _stepper(active, groups=None, project_pk=None):
+    """نوار مراحل: [{key,label,n,url,state}]؛ state: done | current | todo | attention."""
+    groups = groups or {}
+    items = [{"key": "excel", "label": STEP_LABELS["excel"], "n": 1, "url": "",
+              "state": "current" if active == "excel" else "done"}]
+    order = ("excel",) + STEP_ORDER
+    for i, key in enumerate(STEP_ORDER, start=2):
+        if key == active:
+            state = "current"
+        elif order.index(key) < order.index(active):
+            state = "attention" if groups.get(key if key != "publish" else "issue") else "done"
+        else:
+            state = "todo"
+        items.append({"key": key, "label": STEP_LABELS[key], "n": i, "state": state,
+                      "url": reverse("certs:step", args=[project_pk, key]) if project_pk else ""})
+    return items
+
+
+def _current_step(job):
+    g = job.blocker_groups()
+    if g["data"]:
+        return "data"
+    if g["template"]:
+        return "template"
+    return "publish"
 
 
 class HomeView(CertMixin, TemplateView):
-    """فهرست پروژه‌ها + ساخت پروژهٔ جدید. همکار فقط پروژه‌های خودش را می‌بیند؛ مدیر همه را (با فیلتر مالک)."""
+    """فهرست پروژه‌ها. همکار فقط پروژه‌های خودش را می‌بیند؛ مدیر همه را (با فیلتر مالک)."""
 
     template_name = "certificates/dashboard/home.html"
 
@@ -110,9 +152,7 @@ class HomeView(CertMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        form = kwargs.get("form") or self._form()
-        ctx["form"] = form
-        ctx["has_templates"] = form.fields["template"].queryset.exists()
+        ctx["form"] = kwargs.get("form") or self._form()
         qs = cperms.projects_for(self.request.user).select_related("template", "owner").annotate(
             n_people=Count("participants", distinct=True), n_certs=Count("certificates", distinct=True))
         st = self.request.GET.get("status", "")
@@ -133,99 +173,183 @@ class HomeView(CertMixin, TemplateView):
         return ctx
 
     def post(self, request, *args, **kwargs):
+        """سازگار با ساخت مستقیم (فرم قدیمی)؛ رابط جدید از صفحهٔ «پروژهٔ جدید» استفاده می‌کند."""
         form = self._form(request.POST, request.FILES)
         if not form.is_valid():
             return self.render_to_response(self.get_context_data(form=form))
         columns, rows, sheet = form.parsed
-        job = services.Job.create(request.user, form.cleaned_data["template"], form.cleaned_data["title"].strip(),
+        job = services.Job.create(request.user, form.cleaned_data.get("template"), form.cleaned_data["title"].strip(),
                                   columns, rows, sheet, form.cleaned_data["description"].strip())
         _log(request.user, A.CREATE, job.project, detail=f"ساخت پروژهٔ گواهی ({len(rows)} فرد)")
-        messages.success(request, f"فایل خوانده شد: {len(rows)} ردیف و {len(columns)} ستون. ستون‌ها را با متغیرهای قالب تطبیق دهید.")
+        messages.success(request, f"فایل خوانده شد: {len(rows)} ردیف و {len(columns)} ستون.")
         return redirect("certs:project", pk=job.pk)
 
 
-def _progress_step(job):
-    """مرحلهٔ فعلی از ۶: ۱ اطلاعات پروژه، ۲ افراد، ۳ بررسی داده، ۴ قالب، ۵ پیش‌نمایش، ۶ فعال‌سازی."""
-    if job.project.status == ProjectStatus.ACTIVE:
-        return 6
-    tpl = job.template
-    if job.row_count == 0:
-        return 2
-    if tpl is None or not tpl.design:
-        return 4
-    if job.blockers():
-        return 3
-    return 5
+class ProjectNewView(CertMixin, TemplateView):
+    """مرحلهٔ ۱: عنوان + فایل اکسل. قالب بعد از بررسی داده‌ها انتخاب می‌شود."""
+
+    template_name = "certificates/dashboard/step_excel.html"
+
+    def _form(self, data=None, files=None):
+        form = JobCreateForm(data, files, templates=CertTemplate.objects.none())
+        form.fields.pop("template")
+        return form
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx.update(form=kwargs.get("form") or self._form(), max_rows=settings.CERT_MAX_ROWS,
+                   stepper=_stepper("excel"), step="excel")
+        return ctx
+
+    def post(self, request, *args, **kwargs):
+        form = self._form(request.POST, request.FILES)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(form=form))
+        columns, rows, sheet = form.parsed
+        job = services.Job.create(request.user, None, form.cleaned_data["title"].strip(), columns, rows, sheet,
+                                  form.cleaned_data["description"].strip())
+        _log(request.user, A.CREATE, job.project, detail=f"ساخت پروژهٔ گواهی ({len(rows)} فرد)")
+        messages.success(request, f"فایل خوانده شد: {len(rows)} ردیف و {len(columns)} ستون. اکنون اطلاعات را بررسی کنید.")
+        return redirect("certs:step", pk=job.pk, step="data")
+
+
+def _job_context(request, job):
+    """شمارنده‌ها و موانع مشترک بین مراحل و صفحهٔ مدیریت پروژه."""
+    project, tpl = job.project, job.template
+    job.refresh_status()
+    rows = job.rows()
+    groups = job.blocker_groups()
+    return {
+        "job": job, "project": project, "tpl": tpl, "rows_all": rows, "total": len(rows),
+        "n_err": sum(1 for r in rows if r.has_error and not r.skipped),
+        "n_skip": sum(1 for r in rows if r.skipped),
+        "n_ok": sum(1 for r in rows if r.included),
+        "n_warn": sum(1 for r in rows if r.included and r.problems),
+        "n_issued": sum(1 for r in rows if r.issued),
+        "n_revoked": sum(1 for r in rows if r.cert_status == "revoked"),
+        "groups": groups, "blockers": groups["data"] + groups["template"] + groups["issue"],
+        "locked": project.is_locked, "columns": job.columns, "urls": _project_urls(project, request),
+        "tpl_locked": bool(tpl and cperms.template_is_locked(tpl)),
+        "can_replace": not project.certificates.exists(),
+    }
+
+
+def _rows_page(request, rows):
+    flt, q = request.GET.get("f", ""), request.GET.get("q", "").strip()
+    shown = rows
+    if flt == "error":
+        shown = [r for r in shown if r.has_error and not r.skipped]
+    elif flt == "skipped":
+        shown = [r for r in shown if r.skipped]
+    elif flt == "warn":
+        shown = [r for r in shown if r.problems and not r.has_error]
+    elif flt == "dup":
+        shown = [r for r in shown if any(p.get("k") in ("dup_nat", "dup_per") for p in r.problems)]
+    elif flt == "revoked":
+        shown = [r for r in shown if r.cert_status == "revoked"]
+    if q:
+        ql = dz.norm_name(q)
+        shown = [r for r in shown if ql in dz.norm_name(r.name) or ql in dz.norm_name(" ".join(r.data.values()))
+                 or ql in dz.norm_name(r.serial)]
+    return flt, q, Paginator(shown, ROWS_PER_PAGE).get_page(request.GET.get("page"))
+
+
+def _preview_ctx(request, job, rows):
+    pv = None
+    try:
+        pv = job.row(int(request.GET.get("row", "")))
+    except ValueError:
+        pass
+    if pv is None:
+        pv = next((r for r in rows if r.included), rows[0] if rows else None)
+    return {"pv": pv, "prev_r": job.row(pv.n - 1) if pv else None, "next_r": job.row(pv.n + 1) if pv else None}
+
+
+def _settings_initial(job):
+    p = job.project
+    return {"title": job.title, "description": p.description, "issuer_name": p.issuer_name, "issue_date": job.issue_date,
+            "serial_prefix": job.serial_prefix, "serial_start": job.serial_start, "name_pattern": job.name_pattern,
+            "national_col": p.national_col, "personnel_col": p.personnel_col, "lookup_mode": p.lookup_mode,
+            "ignore_warnings": p.ignore_warnings}
 
 
 class ProjectView(CertMixin, TemplateView):
+    """پروژهٔ در حال راه‌اندازی → به مرحلهٔ جاری وزارد می‌شود؛ پروژهٔ فعال/غیرفعال/بایگانی → صفحهٔ مدیریت."""
+
     template_name = "certificates/dashboard/project.html"
+
+    def get(self, request, *args, **kwargs):
+        job = _job_or_404(request, kwargs["pk"])
+        job.refresh_status()
+        if job.project.status not in MANAGE_STATUSES:
+            return redirect("certs:step", pk=job.pk, step=_current_step(job))
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         job = _job_or_404(self.request, self.kwargs["pk"])
-        project, tpl = job.project, job.template
-        job.refresh_status()
-        rows = job.rows()
-        n_err = sum(1 for r in rows if r.has_error and not r.skipped)
-        n_skip = sum(1 for r in rows if r.skipped)
-        n_ok = sum(1 for r in rows if r.included)
-        n_warn = sum(1 for r in rows if r.included and r.problems)
-        n_issued = sum(1 for r in rows if r.issued)
-        n_revoked = sum(1 for r in rows if r.cert_status == "revoked")
-        mapping = job.mapping_state()
-        for i, m in enumerate(mapping):
-            m["i"] = i
-
-        flt, q = self.request.GET.get("f", ""), self.request.GET.get("q", "").strip()
-        shown = rows
-        if flt == "error":
-            shown = [r for r in shown if r.has_error and not r.skipped]
-        elif flt == "skipped":
-            shown = [r for r in shown if r.skipped]
-        elif flt == "warn":
-            shown = [r for r in shown if r.problems and not r.has_error]
-        elif flt == "revoked":
-            shown = [r for r in shown if r.cert_status == "revoked"]
-        if q:
-            ql = dz.norm_name(q)
-            shown = [r for r in shown if ql in dz.norm_name(r.name) or ql in dz.norm_name(" ".join(r.data.values()))
-                     or ql in dz.norm_name(r.serial)]
-        page = Paginator(shown, ROWS_PER_PAGE).get_page(self.request.GET.get("page"))
-
-        pv = None
-        try:
-            pv = job.row(int(self.request.GET.get("row", "")))
-        except ValueError:
-            pass
-        if pv is None:
-            pv = next((r for r in rows if r.included), rows[0] if rows else None)
-        prev_r = job.row(pv.n - 1) if pv else None
-        next_r = job.row(pv.n + 1) if pv else None
-
-        blockers = job.blockers()
-        included = [r for r in rows if r.included]
+        ctx.update(_job_context(self.request, job))
+        flt, q, page = _rows_page(self.request, ctx["rows_all"])
+        since = timezone.now() - timedelta(days=30)
+        stats = dict(job.project.access_logs.filter(created_at__gte=since).values_list("kind").annotate(c=Count("id")))
+        included = [r for r in ctx["rows_all"] if r.included]
         size = int(getattr(settings, "CERT_DOWNLOAD_CHUNK", 100))
         parts = [{"n": i + 1, "a": a + 1, "b": b} for i, (a, b) in enumerate(services.chunk_ranges(len(included), size))]
-        since = timezone.now() - timedelta(days=30)
-        stats = dict(project.access_logs.filter(created_at__gte=since).values_list("kind").annotate(c=Count("id")))
-        ctx.update(
-            job=job, project=project, tpl=tpl, rows=page.object_list, page_obj=page, flt=flt, q=q, total=len(rows),
-            n_err=n_err, n_skip=n_skip, n_ok=n_ok, n_warn=n_warn, n_issued=n_issued, n_revoked=n_revoked,
-            mapping=mapping, columns=job.columns, pv=pv, prev_r=prev_r, next_r=next_r, blockers=blockers, parts=parts,
-            sample_cols=job.columns[:4], step=_progress_step(job), locked=project.is_locked,
-            can_replace=not project.certificates.exists(), stats=stats,
-            urls=_project_urls(project, self.request),
-            tpl_locked=bool(tpl and cperms.template_is_locked(tpl)),
-            statuses=ProjectStatus,
-            form=kwargs.get("form") or JobSettingsForm(columns=job.columns, initial={
-                "title": job.title, "description": project.description, "issuer_name": project.issuer_name,
-                "issue_date": job.issue_date, "serial_prefix": job.serial_prefix, "serial_start": job.serial_start,
-                "name_pattern": job.name_pattern, "national_col": project.national_col,
-                "personnel_col": project.personnel_col, "lookup_mode": project.lookup_mode,
-                "ignore_warnings": project.ignore_warnings}),
-            replace_form=ExcelReplaceForm(),
-        )
+        ctx.update(_preview_ctx(self.request, job, ctx["rows_all"]))
+        ctx.update(rows=page.object_list, page_obj=page, flt=flt, q=q, stats=stats, parts=parts,
+                   sample_cols=job.columns[:4], statuses=ProjectStatus, manage=True,
+                   form=kwargs.get("form") or JobSettingsForm(columns=job.columns, initial=_settings_initial(job)))
+        return ctx
+
+
+class StepView(CertMixin, TemplateView):
+    """مراحل ۲ تا ۴ ساخت پروژه: data (بررسی و یکتایی)، template (قالب و امضا)، publish (تأیید و انتشار)."""
+
+    TEMPLATES = {"data": "step_data.html", "template": "step_template.html", "publish": "step_publish.html"}
+
+    def get_template_names(self):
+        return ["certificates/dashboard/" + self.TEMPLATES[self.kwargs["step"]]]
+
+    def get(self, request, *args, **kwargs):
+        if kwargs["step"] not in self.TEMPLATES:
+            raise Http404
+        job = _job_or_404(request, kwargs["pk"])
+        if job.project.status in MANAGE_STATUSES:
+            return redirect("certs:project", pk=job.pk)
+        return super().get(request, *args, **kwargs)
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        step = self.kwargs["step"]
+        job = _job_or_404(self.request, self.kwargs["pk"])
+        ctx.update(_job_context(self.request, job))
+        rows = ctx["rows_all"]
+        ctx.update(step=step, stepper=_stepper(step, ctx["groups"], job.pk))
+        if step == "data":
+            flt, q, page = _rows_page(self.request, rows)
+            u = job.uniqueness_summary()
+            nat_col = job.project.national_col if job.project.national_col in job.columns else ""
+            per_col = job.project.personnel_col if job.project.personnel_col in job.columns else ""
+            ctx.update(rows=page.object_list, page_obj=page, flt=flt, q=q, sample_cols=job.columns[:4], uniq=u,
+                       n_dup=u.get("dup_nat", 0) + u.get("dup_per", 0), nat_col=nat_col, per_col=per_col,
+                       form=JobSettingsForm(columns=job.columns, initial=_settings_initial(job)),
+                       replace_form=ExcelReplaceForm(), manage=False)
+        elif step == "template":
+            tpls = list(cperms.templates_for(self.request.user).filter(is_active=True).select_related("created_by"))
+            for t in tpls:
+                t.editable = cperms.can_edit_template(self.request.user, t)
+                t.is_current = ctx["tpl"] is not None and t.pk == ctx["tpl"].pk
+            mapping = job.mapping_state()
+            for i, m in enumerate(mapping):
+                m["i"] = i
+            signer_ids = ctx["tpl"].signer_ids if ctx["tpl"] else set()
+            ctx.update(templates=tpls, mapping=mapping,
+                       tpl_signers=list(cperms.signers_for(self.request.user).filter(pk__in=signer_ids)) if signer_ids else [],
+                       n_signers=cperms.signers_for(self.request.user).filter(is_active=True).count())
+        else:
+            ctx.update(_preview_ctx(self.request, job, rows))
+            ctx.update(form=JobSettingsForm(columns=job.columns, initial=_settings_initial(job)),
+                       mapping=job.mapping_state())
         return ctx
 
 
@@ -236,35 +360,93 @@ def _lock_guard(request, job):
     return None
 
 
+def _back(request, job, default_step=None):
+    default = reverse("certs:step", args=[job.pk, default_step]) if default_step else reverse("certs:project", args=[job.pk])
+    return redirect(_safe_next(request, default))
+
+
+# فیلدهایی که هر مرحله می‌تواند عوض کند؛ بقیهٔ فیلدها همان مقدار فعلی می‌مانند.
+STEP_FIELDS = {
+    "data": ("national_col", "personnel_col", "lookup_mode", "name_pattern", "ignore_warnings"),
+    "template": (),
+    "publish": ("title", "description", "issuer_name", "issue_date", "serial_prefix", "serial_start"),
+    "manage": ("title", "description", "issuer_name", "lookup_mode"),
+}
+
+
+def _step_post_data(job, post, step):
+    """مقدار فعلی پروژه + فقط فیلدهای همین مرحله از فرم ارسالی (مراحل فقط بخش خودشان را عوض می‌کنند)."""
+    base = {k: ("" if v is None else v) for k, v in _settings_initial(job).items()}
+    if base.get("issue_date"):
+        base["issue_date"] = base["issue_date"].isoformat()
+    if not base.get("ignore_warnings"):
+        base.pop("ignore_warnings", None)
+    for f in STEP_FIELDS[step]:
+        if f == "ignore_warnings":
+            base.pop(f, None)
+            if post.get(f):
+                base[f] = "on"
+        elif f in post:
+            base[f] = post.get(f)
+    return base
+
+
 @never_cache
 @require_POST
 def project_settings(request, pk):
     _require_cert_user(request)
     job = _job_or_404(request, pk)
-    form = JobSettingsForm(request.POST, columns=job.columns)
+    step = request.POST.get("step", "")
+    if step in STEP_FIELDS:
+        form = JobSettingsForm(_step_post_data(job, request.POST, step), columns=job.columns)
+    else:
+        step = ""
+        form = JobSettingsForm(request.POST, columns=job.columns)
     if not form.is_valid():
         messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
-        return redirect("certs:project", pk=job.pk)
+        return _back(request, job, step if step in STEP_ORDER else None)
     cd = form.cleaned_data
     if job.project.is_locked:   # پروژهٔ فعال: فقط اطلاعات توصیفی و روش دریافت
         job.update(title=cd["title"].strip(), description=cd["description"].strip(),
                    issuer_name=cd["issuer_name"].strip(), lookup_mode=cd["lookup_mode"])
         messages.success(request, "اطلاعات پروژه ذخیره شد. (تنظیمات صدور تا زمانی که پروژه فعال است قفل می‌ماند.)")
-        return redirect("certs:project", pk=job.pk)
-    cols = set(job.columns)
-    chosen = {}
-    for i in range(len(job.mapping_state())):
-        var, col = request.POST.get(f"var_{i}", ""), request.POST.get(f"col_{i}", "")
-        if var and col in cols:
-            chosen[var] = col
+        return _back(request, job)
+    chosen = job.project.column_map or {}
+    if step in ("", "template"):          # تطبیق متغیر ← ستون فقط در مرحلهٔ قالب (یا فرم قدیمی) عوض می‌شود
+        cols = set(job.columns)
+        chosen = {}
+        for i in range(len(job.mapping_state())):
+            var, col = request.POST.get(f"var_{i}", ""), request.POST.get(f"col_{i}", "")
+            if var and col in cols:
+                chosen[var] = col
     job.update(
         title=cd["title"].strip(), description=cd["description"].strip(), issuer_name=cd["issuer_name"].strip(),
         issue_date=cd["issue_date"], serial_prefix=cd["serial_prefix"], serial_start=cd["serial_start"],
         name_pattern=cd["name_pattern"].strip(), column_map=chosen, national_col=cd["national_col"],
         personnel_col=cd["personnel_col"], lookup_mode=cd["lookup_mode"], ignore_warnings=cd["ignore_warnings"])
     _log(request.user, A.UPDATE, job.project, detail="تنظیمات پروژهٔ گواهی")
-    messages.success(request, "تنظیمات ذخیره و ردیف‌ها دوباره بررسی شد.")
-    return redirect("certs:project", pk=job.pk)
+    messages.success(request, "ذخیره شد و ردیف‌ها دوباره بررسی شد." if step in ("", "data") else "ذخیره شد.")
+    return _back(request, job, step if step in STEP_ORDER else None)
+
+
+@never_cache
+@require_POST
+def project_template(request, pk):
+    """انتخاب قالب برای پروژه (مرحلهٔ ۳). تطبیق قبلی ستون‌ها پاک می‌شود چون متغیرهای قالب عوض می‌شود."""
+    _require_cert_user(request)
+    job = _job_or_404(request, pk)
+    if (r := _lock_guard(request, job)) is not None:
+        return r
+    try:
+        tpl_pk = int(request.POST.get("template", ""))
+    except ValueError:
+        raise Http404 from None
+    tpl = get_object_or_404(cperms.templates_for(request.user).filter(is_active=True), pk=tpl_pk)
+    if job.template is None or job.template.pk != tpl.pk:
+        job.update(template=tpl, column_map={})
+        _log(request.user, A.UPDATE, job.project, detail=f"انتخاب قالب «{tpl.title}»")
+    messages.success(request, f"قالب «{tpl.title}» برای این پروژه انتخاب شد.")
+    return redirect("certs:step", pk=job.pk, step="template")
 
 
 @never_cache
@@ -280,12 +462,12 @@ def project_excel(request, pk):
     form = ExcelReplaceForm(request.POST, request.FILES)
     if not form.is_valid():
         messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
-        return redirect("certs:project", pk=job.pk)
+        return redirect("certs:step", pk=job.pk, step="data")
     columns, rows, sheet = form.parsed
     job.replace_rows(columns, rows, sheet)
     _log(request.user, A.UPDATE, job.project, detail=f"جایگزینی فهرست افراد ({len(rows)} ردیف)")
-    messages.success(request, f"فایل جدید خوانده شد: {len(rows)} ردیف. تطبیق ستون‌ها را بررسی کنید.")
-    return redirect("certs:project", pk=job.pk)
+    messages.success(request, f"فایل جدید خوانده شد: {len(rows)} ردیف. اطلاعات را دوباره بررسی کنید.")
+    return redirect("certs:step", pk=job.pk, step="data")
 
 
 @never_cache
@@ -334,13 +516,14 @@ def project_row_edit(request, pk, n):
             _log(request.user, A.UPDATE, job.project, detail=f"ویرایش ردیف {n} فهرست افراد")
             job.refresh_status()
             messages.success(request, "ردیف ذخیره شد.")
-            return redirect("certs:project", pk=job.pk)
+            return _back(request, job)
     else:
         form = RowEditForm(columns=job.columns, initial_data=row.data)
     from django.shortcuts import render
 
     return render(request, "certificates/dashboard/row_form.html", {
-        "job": job, "project": job.project, "row": row, "form": form, "tab": "make", "cert_admin": cperms.is_admin(request.user)})
+        "job": job, "project": job.project, "row": row, "form": form, "tab": "make", "cert_admin": cperms.is_admin(request.user),
+        "back": _safe_next(request, reverse("certs:project", args=[job.pk]))})
 
 
 @never_cache
@@ -350,11 +533,19 @@ def project_activate(request, pk):
     job = _job_or_404(request, pk)
     if job.project.status == ProjectStatus.ACTIVE:
         return redirect("certs:project", pk=job.pk)
+    if request.POST.get("step") == "publish":      # دکمهٔ «فعال‌سازی» همان فرم تنظیمات صدور: اول ذخیره، بعد فعال‌سازی
+        form = JobSettingsForm(_step_post_data(job, request.POST, "publish"), columns=job.columns)
+        if not form.is_valid():
+            messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
+            return redirect("certs:step", pk=job.pk, step="publish")
+        cd = form.cleaned_data
+        job.update(title=cd["title"].strip(), description=cd["description"].strip(), issuer_name=cd["issuer_name"].strip(),
+                   issue_date=cd["issue_date"], serial_prefix=cd["serial_prefix"], serial_start=cd["serial_start"])
     try:
         n = services.activate(job)
     except services.ActivationError as exc:
         messages.error(request, str(exc))
-        return redirect("certs:project", pk=job.pk)
+        return redirect("certs:step", pk=job.pk, step="publish") if request.POST.get("step") == "publish" else redirect("certs:project", pk=job.pk)
     _log(request.user, A.UPDATE, job.project, detail=f"فعال‌سازی پروژه و صدور {n} شناسنامهٔ گواهی")
     messages.success(request, f"پروژه فعال شد و {n} گواهی ثبت شد. لینک دریافت گواهی برای افراد آماده است.")
     return redirect("certs:project", pk=job.pk)
@@ -529,7 +720,8 @@ class TemplateFormView(CertMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         obj = self.get_obj()
-        ctx.update(form=kwargs.get("form") or TemplateForm(instance=obj), obj=obj, is_new=obj is None)
+        ctx.update(form=kwargs.get("form") or TemplateForm(instance=obj), obj=obj, is_new=obj is None,
+                   job=_designer_job(self.request))
         return ctx
 
     def post(self, request, *args, **kwargs):
@@ -545,11 +737,15 @@ class TemplateFormView(CertMixin, TemplateView):
             saved.created_by = request.user
         saved.save()
         _log(request.user, A.CREATE if obj is None else A.UPDATE, saved)
+        job = _designer_job(request)
+        qs = f"?project={job.pk}" if job else ""
         if obj is None:
+            if job is not None and not job.project.is_locked:   # ساخت قالب از داخل مراحل پروژه: خودکار به پروژه وصل می‌شود
+                job.update(template=saved, column_map={})
             messages.success(request, "قالب ساخته شد؛ حالا متن‌ها، امضا و QR را روی آن بچینید.")
-            return redirect("certs:template_design", pk=saved.pk)
+            return redirect(reverse("certs:template_design", args=[saved.pk]) + qs)
         messages.success(request, "قالب ذخیره شد.")
-        return redirect("certs:templates")
+        return redirect(reverse("certs:step", args=[job.pk, "template"]) if job else reverse("certs:templates"))
 
 
 class TemplateDeleteView(CertMixin, TemplateView):
@@ -726,7 +922,8 @@ class SignerFormView(CertMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         obj = self.get_obj()
-        ctx.update(form=kwargs.get("form") or SignerForm(instance=obj), obj=obj, is_new=obj is None)
+        ctx.update(form=kwargs.get("form") or SignerForm(instance=obj), obj=obj, is_new=obj is None,
+                   back=_safe_next(self.request, reverse("certs:signers")))
         return ctx
 
     def post(self, request, *args, **kwargs):
@@ -740,7 +937,7 @@ class SignerFormView(CertMixin, TemplateView):
         saved.save()
         _log(request.user, A.CREATE if obj is None else A.UPDATE, saved, detail="امضاکننده")
         messages.success(request, "امضاکننده ذخیره شد.")
-        return redirect("certs:signers")
+        return redirect(_safe_next(request, reverse("certs:signers")))
 
 
 class SignerDeleteView(CertMixin, TemplateView):

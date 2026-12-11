@@ -111,7 +111,7 @@ class JobCreateForm(forms.Form):
     title = forms.CharField(label="عنوان پروژه", max_length=200,
                             help_text="مثلاً «دورهٔ آموزشی هوش مصنوعی»؛ در گواهی با {عنوان گواهی} چاپ می‌شود.")
     description = forms.CharField(label="توضیحات", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 2}))
-    template = forms.ModelChoiceField(label="قالب", queryset=CertTemplate.objects.none(), empty_label="— انتخاب قالب —")
+    template = forms.ModelChoiceField(label="قالب", queryset=CertTemplate.objects.none(), empty_label="— بعداً انتخاب می‌کنم —", required=False)
     excel_file = forms.FileField(
         label="فایل اکسل افراد",
         help_text="xlsx یا csv؛ سطر اول = نام ستون‌ها (مثلاً نام، نام خانوادگی، کد ملی، شمارهٔ پرسنلی). "

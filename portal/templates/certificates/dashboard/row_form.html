@@ -1,12 +1,12 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}ویرایش ردیف {{ row.n }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=2">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ <a href="{% url 'certs:project' job.pk %}">{{ job.title }}</a> ‹ ویرایش ردیف {{ row.n|fa_num }}</p><h1>ویرایش اطلاعات فرد</h1>
   <p class="muted">{% if row.issued %}برای این فرد گواهی صادر شده است ({{ row.serial }}). تغییر اطلاعات در دریافت‌های بعدیِ گواهی اعمال می‌شود.{% else %}اطلاعات پس از ذخیره دوباره بررسی می‌شود.{% endif %}</p></div></div>
 <form method="post" class="panel" novalidate>{% csrf_token %}
   <div class="two-col">{% for f in form %}{% include "dashboard/_field.html" %}{% endfor %}</div>
-  <div class="form-actions"><button class="btn" type="submit"><svg class="ico"><use href="#d-save"/></svg>ذخیره</button><a class="btn btn--ghost" href="{% url 'certs:project' job.pk %}">انصراف</a></div>
+  <div class="form-actions"><button class="btn" type="submit"><svg class="ico"><use href="#d-save"/></svg>ذخیره</button><a class="btn btn--ghost" href="{{ back }}">انصراف</a></div>
 </form>
 {% endblock %}

@@ -1,0 +1,35 @@
+{# جدول افراد؛ manage=True: صفحهٔ مدیریت (ابطال/PDF)، وگرنه مرحلهٔ بررسی داده (کنار گذاشتن) #}
+{% load core_tags dash_tags %}
+<section class="panel" id="rows">
+  <div class="panel__head"><h2>فهرست افراد</h2>
+    <div class="page-head__actions">
+      {% if not manage and n_err %}<form method="post" action="{% url 'certs:project_rows' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="skip_errors"><input type="hidden" name="next" value="{% url 'certs:step' job.pk 'data' %}"><button class="btn btn--ghost btn--sm" type="submit" data-confirm="همهٔ ردیف‌های دارای خطا از صدور کنار گذاشته می‌شوند. ادامه می‌دهید؟">کنار گذاشتن همهٔ ردیف‌های خطادار</button></form>{% endif %}
+      {% if not manage and n_skip %}<form method="post" action="{% url 'certs:project_rows' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="unskip_all"><input type="hidden" name="next" value="{% url 'certs:step' job.pk 'data' %}"><button class="btn btn--ghost btn--sm" type="submit">برگرداندن همه</button></form>{% endif %}
+    </div></div>
+  <form method="get" class="toolbar"><div class="search-box"><svg class="ico"><use href="#d-search"/></svg><input name="q" value="{{ q }}" maxlength="100" placeholder="جستجوی نام، شماره گواهی یا مقدار ستون‌ها" aria-label="جستجو"></div>
+    <select name="f" onchange="this.form.submit()" aria-label="فیلتر"><option value="">همهٔ ردیف‌ها</option><option value="error"{% if flt == 'error' %} selected{% endif %}>خطای جدی</option><option value="dup"{% if flt == 'dup' %} selected{% endif %}>تکراری</option><option value="warn"{% if flt == 'warn' %} selected{% endif %}>دارای هشدار</option><option value="skipped"{% if flt == 'skipped' %} selected{% endif %}>کنار گذاشته</option>{% if manage %}<option value="revoked"{% if flt == 'revoked' %} selected{% endif %}>باطل‌شده</option>{% endif %}</select>
+    <button class="btn btn--ghost btn--sm" type="submit">اعمال</button></form>
+  <div class="table-wrap"><table class="tbl"><thead><tr><th>#</th><th>نام</th>{% for c in sample_cols %}<th class="hide-m">{{ c }}</th>{% endfor %}{% if manage %}<th>شمارهٔ گواهی</th>{% endif %}<th>وضعیت</th><th></th></tr></thead><tbody>
+  {% for r in rows %}<tr class="{% if r.skipped %}cert-row--skip{% endif %}">
+    <td class="num">{{ r.n|fa_num }}</td><td>{{ r.name|default:"—" }}</td>
+    {% for c in sample_cols %}<td class="hide-m">{{ r.data|get_item:c }}</td>{% endfor %}
+    {% if manage %}<td class="ltr">{% if r.issued %}{{ r.serial }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
+    <td>{% if r.cert_status == 'revoked' %}<span class="badge badge--act-delete">باطل‌شده</span>{% elif r.issued %}<span class="badge badge--published">صادرشده</span>{% elif r.skipped %}<span class="badge badge--archived">کنار گذاشته</span>{% elif r.has_error %}<span class="badge badge--act-delete">خطا</span>{% elif r.problems %}<span class="badge badge--review">هشدار</span>{% else %}<span class="badge badge--published">سالم</span>{% endif %}
+      {% for p in r.problems %}<small class="cert-p cert-p--{{ p.l }}">{{ p.m }}</small>{% endfor %}</td>
+    <td class="nowrap">
+      {% if manage %}<a class="btn btn--ghost btn--sm" href="?row={{ r.n }}#preview">پیش‌نمایش</a>{% endif %}
+      <a class="btn btn--ghost btn--sm" href="{% url 'certs:project_row_edit' job.pk r.n %}?next={{ request.get_full_path|urlencode }}">ویرایش</a>
+      {% if manage %}
+        {% if r.included and not blockers %}<a class="btn btn--ghost btn--sm" href="{% url 'certs:project_download_one' job.pk r.n 'pdf' %}">PDF</a>{% endif %}
+        {% if r.issued %}
+        <form method="post" action="{% url 'certs:cert_revoke' job.pk r.n %}" class="inline-form">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+          {% if r.cert_status == 'revoked' %}<input type="hidden" name="action" value="reinstate"><button class="btn btn--ghost btn--sm" type="submit">بازگردانی اعتبار</button>
+          {% else %}<input type="hidden" name="action" value="revoke"><button class="btn btn--ghost btn--sm btn--danger-ghost" type="submit" data-confirm="این گواهی باطل می‌شود؛ QR آن «باطل‌شده» نشان می‌دهد و فرد دیگر نمی‌تواند آن را دریافت کند. ادامه می‌دهید؟">ابطال</button>{% endif %}</form>
+        {% endif %}
+      {% elif not r.issued %}
+        <form method="post" action="{% url 'certs:project_rows' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="n" value="{{ r.n }}"><input type="hidden" name="action" value="{% if r.skipped %}unskip{% else %}skip{% endif %}"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn--ghost btn--sm" type="submit">{% if r.skipped %}برگرداندن{% else %}کنار گذاشتن{% endif %}</button></form>
+      {% endif %}</td></tr>
+  {% empty %}<tr><td colspan="{{ sample_cols|length|add:5 }}" class="empty">ردیفی با این فیلتر نیست.</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% include "core/public/_pagination.html" %}
+</section>

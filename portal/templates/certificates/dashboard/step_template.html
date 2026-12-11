@@ -1,0 +1,69 @@
+{% extends "dashboard/base.html" %}
+{% load static dash_tags core_tags %}
+{% block title %}قالب و امضا — {{ job.title }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ {{ job.title }}</p><h1>قالب و امضا</h1>
+  <p class="muted">قالبی را برگزینید یا بسازید؛ در طراح، متن‌ها، امضا، مهر و QR را روی پس‌زمینه می‌چینید. سپس ستون‌های اکسل را به متغیرهای قالب وصل کنید.</p></div></div>
+{% include "certificates/dashboard/_stepper.html" %}
+
+<section class="panel">
+  <div class="panel__head"><h2>۱. قالب پروژه</h2>
+    <div class="page-head__actions"><a class="btn btn--sm" href="{% url 'certs:template_new' %}?project={{ job.pk }}"><svg class="ico"><use href="#d-plus"/></svg>قالب جدید</a></div></div>
+  {% if templates %}
+  <div class="cert-tpls">
+    {% for t in templates %}
+    <article class="cert-tpl panel{% if t.is_current %} cert-tpl--on{% endif %}">
+      <a class="cert-tpl__img" href="{% url 'certs:template_design' t.pk %}?project={{ job.pk }}"><img src="{{ t.background.url }}" alt="" loading="lazy"></a>
+      <div class="cert-tpl__body"><h3>{{ t.title }}</h3>
+        <p class="muted"><span class="badge {% if t.kind == 'appreciation' %}badge--review{% else %}badge--published{% endif %}">{{ t.get_kind_display }}</span>
+          {% if not t.design %}<span class="badge badge--draft">طراحی نشده</span>{% endif %}
+          {% if t.is_current %}<span class="badge badge--published">انتخاب‌شده</span>{% endif %}</p>
+        <div class="cert-tpl__actions">
+          {% if not t.is_current %}<form method="post" action="{% url 'certs:project_template' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="template" value="{{ t.pk }}"><button class="btn btn--sm" type="submit">انتخاب این قالب</button></form>{% endif %}
+          <a class="btn btn--ghost btn--sm" href="{% url 'certs:template_design' t.pk %}?project={{ job.pk }}">{% if t.editable %}طراحی{% else %}مشاهده{% endif %}</a>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}<p class="empty">هنوز قالبی ندارید. با «قالب جدید» پس‌زمینه را بارگذاری کنید؛ قالب خودکار به همین پروژه وصل می‌شود.</p>{% endif %}
+  {% if tpl and not tpl.design %}<div class="alert alert--warning"><span>قالب «{{ tpl.title }}» هنوز طراحی نشده. <a href="{% url 'certs:template_design' tpl.pk %}?project={{ job.pk }}">رفتن به طراح</a></span></div>{% endif %}
+</section>
+
+{% if tpl %}
+<section class="panel">
+  <div class="panel__head"><h2>۲. امضاکننده‌ها</h2>
+    <div class="page-head__actions"><a class="btn btn--ghost btn--sm" href="{% url 'certs:signer_new' %}?next={{ request.path|urlencode }}">امضاکنندهٔ جدید</a>
+      <a class="btn btn--ghost btn--sm" href="{% url 'certs:template_design' tpl.pk %}?project={{ job.pk }}">افزودن امضا در طراح</a></div></div>
+  {% if tpl_signers %}
+  <ul class="wz-signers">{% for s in tpl_signers %}<li><img class="cert-sig" src="{{ s.signature.url }}" alt="امضای {{ s.name }}"><span><b>{{ s.name }}</b><small class="muted">{{ s.title|default:"—" }}</small></span>
+    {% if not s.is_active %}<span class="badge badge--archived">غیرفعال</span>{% endif %}</li>{% endfor %}</ul>
+  {% elif n_signers == 0 %}<p class="muted">هنوز امضاکننده‌ای ثبت نکرده‌اید. امضا و مهر را یک‌بار بارگذاری می‌کنید و در هر قالب فقط انتخابش می‌کنید. اگر گواهی امضا ندارد، می‌توانید این بخش را نادیده بگیرید.</p>
+  {% else %}<p class="muted">در این قالب امضایی نیست. اگر لازم دارید، از طراح عنصر «امضا» یا «مهر» اضافه کنید ({{ n_signers|fa_num }} امضاکنندهٔ آماده دارید).</p>{% endif %}
+</section>
+
+<form method="post" action="{% url 'certs:project_settings' job.pk %}" class="panel" novalidate>{% csrf_token %}
+  <input type="hidden" name="step" value="template"><input type="hidden" name="next" value="{% url 'certs:step' job.pk 'template' %}">
+  <div class="panel__head"><h2>۳. تطبیق ستون‌ها با متغیرهای قالب</h2></div>
+  {% if mapping %}
+  <div class="table-wrap"><table class="tbl cert-map"><thead><tr><th>متغیر در قالب</th><th>ستون اکسل</th><th>وضعیت</th></tr></thead><tbody>
+  {% for m in mapping %}<tr>
+    <td><code class="ltr">{{ '{' }}{{ m.var }}{{ '}' }}</code><input type="hidden" name="var_{{ m.i }}" value="{{ m.var }}"></td>
+    <td><select name="col_{{ m.i }}" aria-label="ستون برای {{ m.var }}"><option value="">— انتخاب کنید —</option>
+      {% for c in columns %}<option value="{{ c }}"{% if c == m.column %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></td>
+    <td>{% if m.kind == 'exact' %}<span class="badge badge--published">خودکار</span>{% elif m.kind == 'manual' %}<span class="badge badge--draft">تأییدشده</span>{% elif m.kind == 'guess' %}<span class="badge badge--review">حدس سیستم؛ تأیید کنید</span>{% else %}<span class="badge badge--act-delete">وصل نشده</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="form-actions"><button class="btn" type="submit"><svg class="ico"><use href="#d-save"/></svg>تأیید تطبیق ستون‌ها</button></div>
+  {% else %}<p class="muted">این قالب متغیری از اکسل ندارد (فقط متن ثابت و متغیرهای آماده: شمارهٔ گواهی، تاریخ، عنوان). در طراح، متغیرها را به شکل {{ '{' }}نام{{ '}' }} می‌نویسید.</p>
+  <button class="btn btn--ghost btn--sm" type="submit">ذخیره</button>{% endif %}
+</form>
+{% endif %}
+
+{% if groups.template %}<div class="alert alert--warning"><div><b>برای ادامه این موارد باید رفع شود:</b><ul>{% for b in groups.template %}<li>{{ b }}</li>{% endfor %}</ul></div></div>{% endif %}
+<div class="wz-nav">
+  <a class="btn btn--ghost" href="{% url 'certs:step' job.pk 'data' %}">› مرحلهٔ قبل: بررسی داده‌ها</a>
+  {% if groups.template %}<button class="btn" type="button" disabled>مرحلهٔ بعد: تأیید و انتشار ‹</button>
+  {% else %}<a class="btn" href="{% url 'certs:step' job.pk 'publish' %}">مرحلهٔ بعد: تأیید و انتشار ‹</a>{% endif %}
+</div>
+{% endblock %}

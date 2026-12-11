@@ -204,6 +204,11 @@ html.js .filters-panel:not(.is-open){display:none}
 .quick a:hover{box-shadow:var(--shadow-hover);border-bottom-color:var(--accent);color:var(--link-hover)}
 .quick__ico{width:52px;height:52px;display:grid;place-items:center;background:var(--tint);color:var(--primary-text)}
 .quick__ico .ico{width:26px;height:26px}
+.cert-cta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px 24px;background:var(--surface);box-shadow:var(--shadow);border-inline-start:5px solid var(--accent);padding:18px 22px;margin:0 0 var(--gap)}
+.cert-cta__main{display:flex;align-items:center;gap:16px;min-width:0}
+.cert-cta__title{margin:0 0 2px;font-size:1.15rem}
+.cert-cta__text{margin:0;color:var(--ink-2,#445);line-height:1.8}
+@media (max-width:640px){.cert-cta{padding:16px}.cert-cta>.btn{width:100%;justify-content:center;text-align:center}}
 
 /* ───── نوار آمار + معرفی ───── */
 .band{padding-block:48px}

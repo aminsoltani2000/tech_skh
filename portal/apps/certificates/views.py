@@ -1,7 +1,9 @@
 """
 صفحه‌های عمومی (بدون ورود):
 
-* /certificates/get/<slug>/   دریافت گواهی توسط خود فرد با کد ملی یا شمارهٔ پرسنلی (با محدودیت تعداد تلاش)
+* /certificates/my/           «گواهی‌های من»: دکمهٔ صفحهٔ اصلی؛ فرد با کد ملی/شمارهٔ پرسنلی همهٔ گواهی‌های فعال خود را
+                              (از همهٔ پروژه‌ها) می‌بیند، تک‌تک یا یکجا (ZIP) دانلود می‌کند
+* /certificates/get/<slug>/   دریافت گواهی توسط خود فرد با کد ملی یا شمارهٔ پرسنلی (لینک اختصاصی یک پروژه)
 * /certificates/verify/<id>/  استعلام اصالت با QR؛ وضعیت (معتبر/باطل) از دیتابیس خوانده می‌شود
   فقط اطلاعات محدود نمایش داده می‌شود؛ هرگز کد ملی، شمارهٔ پرسنلی یا موبایل.
 """
@@ -202,3 +204,154 @@ def receipt_download(request, slug, fmt):
     resp = FileResponse(io.BytesIO(data), as_attachment=True, filename=f"certificate-{cert.serial}.{fmt}".replace("/", "-"),
                         content_type=ctype)
     return _noindex(resp)
+
+
+# ───────────────────────── «گواهی‌های من» (سراسری، همهٔ پروژه‌های فعال) ─────────────────────────
+MY_KEY = "cert_my"
+MY_TTL = 30 * 60                                   # دسترسی به نتیجه پس از جست‌وجو: ۳۰ دقیقه
+MY_ZIP_FORMATS = ("pdf", "png")
+
+
+def _my_fail_key(request):
+    return f"certmyfail:{client_ip(request)}"
+
+
+def _my_locked(request):
+    return cache.get(_my_fail_key(request), 0) >= FAIL_LIMIT
+
+
+def _my_count_fail(request):
+    key = _my_fail_key(request)
+    cache.add(key, 0, FAIL_WINDOW)
+    try:
+        cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, FAIL_WINDOW)
+
+
+def _my_certs(request) -> list:
+    """گواهی‌های یافت‌شدهٔ همین مرورگر (فقط شناسه‌ها در نشست؛ کد ملی هرگز نگه‌داشته نمی‌شود)."""
+    info = request.session.get(MY_KEY)
+    if not info or time.time() - info.get("t", 0) > MY_TTL:
+        return []
+    ids = info.get("ids") or []
+    if not ids:
+        return []
+    return list(Certificate.objects.filter(pk__in=ids, project__status=ProjectStatus.ACTIVE)
+                .select_related("project", "project__template", "participant").order_by("-issued_at", "pk"))
+
+
+def _my_find(request, vid):
+    if not VERIFY_ID_RE.match(vid or ""):
+        return None
+    return next((c for c in _my_certs(request) if c.verify_id == vid), None)
+
+
+def _my_item(cert):
+    return {"cert": cert, "project": cert.project, "name": cert.participant.name,
+            "date": services.jalali_str(cert.project.issue_date)}
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def my(request):
+    ctx = {"seo": {"title": "گواهی‌های من", "robots": "noindex,nofollow"},
+           "allow_personnel": services.portal_allow_personnel()}
+    if request.method == "POST":
+        if not hit("certmy", client_ip(request), 20, 600):
+            return render(request, "429.html", status=429)
+        if _my_locked(request):
+            ctx["error"] = "تعداد تلاش‌های ناموفق زیاد بوده است؛ ۱۵ دقیقه دیگر دوباره امتحان کنید."
+            return _noindex(render(request, "certificates/public/my.html", ctx, status=429))
+        certs = services.find_portal_certificates(request.POST.get("code", "")[:64])
+        if not certs:
+            _my_count_fail(request)
+            ctx["error"] = "گواهی‌ای با این مشخصات پیدا نشد. اطلاعات را بررسی کنید یا با برگزارکنندهٔ دوره تماس بگیرید."
+            return _noindex(render(request, "certificates/public/my.html", ctx))
+        request.session[MY_KEY] = {"ids": [c.pk for c in certs], "t": int(time.time())}
+        for project in {c.project_id: c.project for c in certs}.values():
+            _log(project, AccessKind.RECEIPT_OK)
+        return redirect("certificates:my_list")
+    request.session.pop(MY_KEY, None)                  # ورود دوباره به فرم = پاک‌شدن نتیجهٔ قبلی (رایانهٔ مشترک)
+    return _noindex(render(request, "certificates/public/my.html", ctx))
+
+
+@never_cache
+def my_list(request):
+    certs = _my_certs(request)
+    if not certs:
+        return redirect("certificates:my")
+    items = [_my_item(c) for c in certs]
+    n_valid = sum(1 for i in items if i["cert"].is_valid and i["project"].template_id)
+    return _noindex(render(request, "certificates/public/my_list.html", {
+        "items": items, "n_valid": n_valid, "name": items[0]["name"],
+        "seo": {"title": "گواهی‌های من", "robots": "noindex,nofollow"}}))
+
+
+@never_cache
+def my_detail(request, vid):
+    cert = _my_find(request, vid)
+    if cert is None:
+        raise Http404
+    return _noindex(render(request, "certificates/public/my_detail.html", {
+        **_my_item(cert), "seo": {"title": "گواهی من", "robots": "noindex,nofollow"}}))
+
+
+def _my_cert_or_404(request, vid):
+    cert = _my_find(request, vid)
+    if cert is None or not cert.is_valid or cert.project.template is None:
+        raise Http404
+    return cert
+
+
+@never_cache
+def my_image(request, vid, size="full"):
+    cert = _my_cert_or_404(request, vid)
+    thumb = size == "thumb"
+    ok = hit("certmythumb", client_ip(request), 200, 600) if thumb else hit("certmyrender", client_ip(request), 60, 600)
+    if not ok:
+        return HttpResponse("تعداد درخواست‌ها زیاد است؛ کمی صبر کنید.", status=429)
+    try:
+        data, ctype = services.portal_bytes(cert, "jpg", request, max_width=services.PORTAL_THUMB_WIDTH if thumb else None)
+    except (services.TemplateFileError, OSError):
+        _log(cert.project, AccessKind.ERROR)
+        return HttpResponse("ساخت گواهی با مشکل روبه‌رو شد؛ بعداً دوباره تلاش کنید.", status=500)
+    return _noindex(HttpResponse(data, content_type=ctype))
+
+
+@never_cache
+def my_download(request, vid, fmt):
+    if fmt not in ("png", "pdf"):
+        raise Http404
+    cert = _my_cert_or_404(request, vid)
+    if not hit("certmyrender", client_ip(request), 60, 600):
+        return HttpResponse("تعداد درخواست‌ها زیاد است؛ کمی صبر کنید.", status=429)
+    try:
+        data, ctype = services.portal_bytes(cert, fmt, request)
+    except (services.TemplateFileError, OSError):
+        _log(cert.project, AccessKind.ERROR)
+        return HttpResponse("ساخت گواهی با مشکل روبه‌رو شد؛ بعداً دوباره تلاش کنید.", status=500)
+    _log(cert.project, AccessKind.DOWNLOAD_PNG if fmt == "png" else AccessKind.DOWNLOAD_PDF)
+    return _noindex(FileResponse(io.BytesIO(data), as_attachment=True,
+                                 filename=services.portal_filename(cert.project, cert.serial, fmt), content_type=ctype))
+
+
+@never_cache
+def my_zip(request, fmt="pdf"):
+    if fmt not in MY_ZIP_FORMATS:
+        raise Http404
+    certs = [c for c in _my_certs(request) if c.is_valid and c.project.template_id]
+    if not certs:
+        raise Http404
+    if not hit("certmyzip", client_ip(request), 6, 600):
+        return HttpResponse("تعداد درخواست‌ها زیاد است؛ کمی صبر کنید.", status=429)
+    try:
+        fh = services.build_portal_zip(certs, fmt, request)
+    except (services.TemplateFileError, OSError):
+        for project in {c.project_id: c.project for c in certs}.values():
+            _log(project, AccessKind.ERROR)
+        return HttpResponse("ساخت فایل ZIP با مشکل روبه‌رو شد؛ بعداً دوباره تلاش کنید.", status=500)
+    kind = AccessKind.DOWNLOAD_PNG if fmt == "png" else AccessKind.DOWNLOAD_PDF
+    for c in certs:
+        _log(c.project, kind)
+    return _noindex(FileResponse(fh, as_attachment=True, filename="گواهی‌های من.zip", content_type="application/zip"))

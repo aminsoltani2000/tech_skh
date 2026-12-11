@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}قالب‌های گواهی{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=1">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs">گواهی‌ها</p><h1>قالب‌های گواهی و تقدیرنامه</h1></div>
   <div class="page-head__actions"><a class="btn" href="{% url 'certs:template_new' %}"><svg class="ico"><use href="#d-plus"/></svg>قالب جدید</a></div></div>

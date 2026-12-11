@@ -156,6 +156,9 @@ class Participant(models.Model):
         indexes = [
             models.Index(fields=["project", "national_key"], name="cert_part_nat_idx"),
             models.Index(fields=["project", "personnel_key"], name="cert_part_per_idx"),
+            # جست‌وجوی سراسری «گواهی‌های من» (بدون مشخص‌بودن پروژه)
+            models.Index(fields=["national_key"], name="cert_part_nat_all_idx"),
+            models.Index(fields=["personnel_key"], name="cert_part_per_all_idx"),
         ]
 
 

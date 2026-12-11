@@ -340,7 +340,7 @@ class OwnershipTests(Base):
         r = self.client.get(reverse("certs:home"))
         self.assertNotContains(r, "محرمانهٔ یک")  # فهرست دیگران را نمی‌بیند
         self.client.force_login(self.admin)
-        self.assertEqual(self.client.get(reverse("certs:project", args=[job.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("certs:project", args=[job.pk]), follow=True).status_code, 200)  # پروژهٔ در حال راه‌اندازی به مرحلهٔ جاری می‌رود
         self.assertContains(self.client.get(reverse("certs:home")), job.title)
 
 
@@ -732,3 +732,350 @@ class SignerImageTests(Base):
                                                           "signature_file": SimpleUploadedFile("s.png", buf.getvalue())})
         self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["form"].errors)
         self.assertEqual(Signer.objects.count(), 1)
+
+
+# ───────────────────────── مراحل ساخت پروژه (wizard) ─────────────────────────
+class WizardTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.signer = self.make_signer()
+        self.tpl = self.make_template(user=self.author, signer=self.signer)
+        self.client.force_login(self.author)
+
+    def new(self, rows=None, title="دورهٔ آزمایشی"):
+        r = self.client.post(reverse("certs:project_new"), {"title": title, "excel_file": xlsx_file(rows or PEOPLE)})
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["form"].errors)
+        return r
+
+    def step(self, pk, name):
+        return self.client.get(reverse("certs:step", args=[pk, name]))
+
+    def test_new_project_needs_no_template_and_lands_on_data_step(self):
+        self.assertEqual(self.client.get(reverse("certs:project_new")).status_code, 200)
+        r = self.new()
+        proj = CertProject.objects.get()
+        self.assertIsNone(proj.template)
+        self.assertEqual(proj.owner_id, self.author.pk)
+        self.assertEqual(r["Location"], reverse("certs:step", args=[proj.pk, "data"]))
+        self.assertEqual(self.step(proj.pk, "data").status_code, 200)
+
+    def test_new_project_without_identifier_column_rejected(self):
+        r = self.client.post(reverse("certs:project_new"), {"title": "x", "excel_file": xlsx_file([["نام"], ["علی"]])})
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(CertProject.objects.exists())
+
+    def test_data_step_reports_duplicates_and_blocks_next(self):
+        rows = [["نام", "نام خانوادگی", "کد پرسنلی", "کد ملی"],
+                ["الف", "یک", 1, "0499370899"], ["ب", "دو", 2, "0499370899"], ["ج", "سه", 3, "0067749828"]]
+        self.new(rows)
+        proj = CertProject.objects.get()
+        r = self.step(proj.pk, "data")
+        self.assertEqual(r.context["uniq"]["dup_nat"], 2)
+        self.assertEqual(r.context["n_dup"], 2)
+        self.assertTrue(r.context["groups"]["data"])
+        self.assertNotContains(r, reverse("certs:step", args=[proj.pk, "template"]) + '">مرحلهٔ بعد')   # دکمهٔ مرحلهٔ بعد غیرفعال است
+        # فیلتر «تکراری»
+        r = self.client.get(reverse("certs:step", args=[proj.pk, "data"]) + "?f=dup")
+        self.assertEqual({x.n for x in r.context["rows"]}, {1, 2})
+        # با کنار گذاشتن یکی از دو ردیف، مانع برطرف می‌شود
+        self.client.post(reverse("certs:project_rows", args=[proj.pk]), {"action": "skip", "n": 2,
+                         "next": reverse("certs:step", args=[proj.pk, "data"])})
+        self.assertEqual(self.step(proj.pk, "data").context["groups"]["data"], [])
+
+    def test_project_url_redirects_to_current_step(self):
+        self.new()
+        proj = CertProject.objects.get()
+        r = self.client.get(reverse("certs:project", args=[proj.pk]))     # داده سالم، قالب نیست → مرحلهٔ قالب
+        self.assertEqual(r["Location"], reverse("certs:step", args=[proj.pk, "template"]))
+        self.client.post(reverse("certs:project_template", args=[proj.pk]), {"template": self.tpl.pk})
+        self.assertEqual(self.client.get(reverse("certs:project", args=[proj.pk]))["Location"],
+                         reverse("certs:step", args=[proj.pk, "publish"]))   # ستون‌ها خودکار تطبیق شد
+        self.assertEqual(self.step(proj.pk, "template").status_code, 200)
+        self.assertEqual(self.step(proj.pk, "publish").status_code, 200)
+        # با ردیف تکراری به مرحلهٔ داده برمی‌گردد
+        services.Job.load(proj.pk, self.author).update_row(3, {"کد ملی": "0499370899"})
+        self.assertEqual(self.client.get(reverse("certs:project", args=[proj.pk]))["Location"],
+                         reverse("certs:step", args=[proj.pk, "data"]))
+
+    def test_select_template_resets_mapping_and_checks_ownership(self):
+        self.new()
+        proj = CertProject.objects.get()
+        proj.column_map = {"x": "y"}
+        proj.save()
+        other = self.make_template(user=self.admin)
+        r = self.client.post(reverse("certs:project_template", args=[proj.pk]), {"template": other.pk})
+        self.assertEqual(r.status_code, 404)             # قالب دیگران
+        self.client.post(reverse("certs:project_template", args=[proj.pk]), {"template": self.tpl.pk})
+        proj.refresh_from_db()
+        self.assertEqual(proj.template_id, self.tpl.pk)
+        self.assertEqual(proj.column_map, {})
+        self.client.force_login(self.author2)
+        self.allow(self.author2)
+        self.assertEqual(self.client.post(reverse("certs:project_template", args=[proj.pk]), {"template": self.tpl.pk}).status_code, 404)
+        self.assertEqual(self.step(proj.pk, "data").status_code, 404)
+
+    def test_step_post_changes_only_its_own_fields(self):
+        self.new()
+        proj = CertProject.objects.get()
+        url = reverse("certs:project_settings", args=[proj.pk])
+        self.client.post(url, {"step": "publish", "title": "عنوان نو", "serial_prefix": "ZZ-", "serial_start": 7,
+                               "issue_date": "2026-12-01", "ignore_warnings": "on", "lookup_mode": "national"})
+        proj.refresh_from_db()
+        self.assertEqual((proj.title, proj.serial_prefix, proj.serial_start), ("عنوان نو", "ZZ-", 7))
+        self.assertFalse(proj.ignore_warnings)           # فیلد مرحلهٔ دیگر دست نخورد
+        self.assertEqual(proj.lookup_mode, "either")
+        self.assertEqual((proj.national_col, proj.personnel_col), ("کد ملی", "کد پرسنلی"))
+        self.client.post(url, {"step": "data", "national_col": "کد ملی", "personnel_col": "", "lookup_mode": "national",
+                               "name_pattern": "{نام}", "ignore_warnings": "on", "serial_prefix": "HACK"})
+        proj.refresh_from_db()
+        self.assertEqual((proj.lookup_mode, proj.personnel_col, proj.ignore_warnings), ("national", "", True))
+        self.assertEqual(proj.serial_prefix, "ZZ-")      # مرحلهٔ داده شماره‌گذاری را عوض نمی‌کند
+        self.assertEqual(proj.issue_date.isoformat(), "2026-12-01")
+
+    def test_data_step_requires_an_identifier_column(self):
+        self.new()
+        proj = CertProject.objects.get()
+        self.client.post(reverse("certs:project_settings", args=[proj.pk]),
+                         {"step": "data", "national_col": "", "personnel_col": "", "lookup_mode": "either"})
+        proj.refresh_from_db()
+        self.assertEqual(proj.national_col, "کد ملی")    # رد شد و تغییری ذخیره نشد
+
+    def test_full_wizard_to_publish(self):
+        self.new()
+        proj = CertProject.objects.get()
+        services.Job.load(proj.pk, self.author).set_skipped([3], True)
+        self.client.post(reverse("certs:project_template", args=[proj.pk]), {"template": self.tpl.pk})
+        job = services.Job.load(proj.pk, self.author)
+        data = {"step": "template"}
+        for i, m in enumerate(job.mapping_state()):
+            data[f"var_{i}"], data[f"col_{i}"] = m["var"], m["column"]
+        self.client.post(reverse("certs:project_settings", args=[proj.pk]), data)
+        r = self.step(proj.pk, "publish")
+        self.assertEqual(r.status_code, 200, r.context and r.context["blockers"])
+        self.assertEqual(r.context["blockers"], [])
+        # فعال‌سازی از همان فرم تنظیمات (ذخیره + فعال‌سازی)
+        r = self.client.post(reverse("certs:project_activate", args=[proj.pk]), {
+            "step": "publish", "title": "عنوان نهایی", "issue_date": "2026-12-02", "serial_prefix": "PZ-1405-", "serial_start": 1})
+        self.assertEqual(r.status_code, 302)
+        proj.refresh_from_db()
+        self.assertEqual((proj.status, proj.title, proj.serial_prefix), ("active", "عنوان نهایی", "PZ-1405-"))
+        self.assertEqual(proj.certificates.count(), 2)
+        self.assertTrue(proj.certificates.filter(serial="PZ-1405-0001").exists())
+        # پروژهٔ فعال: مراحل به صفحهٔ مدیریت می‌روند و صفحهٔ مدیریت باز می‌شود
+        self.assertEqual(self.step(proj.pk, "data")["Location"], reverse("certs:project", args=[proj.pk]))
+        self.assertEqual(self.client.get(reverse("certs:project", args=[proj.pk])).status_code, 200)
+
+    def test_activate_from_publish_step_with_bad_input_does_not_activate(self):
+        self.new()
+        proj = CertProject.objects.get()
+        r = self.client.post(reverse("certs:project_activate", args=[proj.pk]), {"step": "publish", "title": "x", "issue_date": "نامعتبر"})
+        self.assertEqual(r["Location"], reverse("certs:step", args=[proj.pk, "publish"]))
+        proj.refresh_from_db()
+        self.assertNotEqual(proj.status, "active")
+
+    def test_template_created_from_wizard_attaches_to_project(self):
+        self.new()
+        proj = CertProject.objects.get()
+        buf = io.BytesIO()
+        Image.new("RGB", (1200, 850), "white").save(buf, "PNG")
+        r = self.client.post(reverse("certs:template_new") + f"?project={proj.pk}", {
+            "title": "قالب نو", "kind": "certificate", "is_active": "on",
+            "background_file": SimpleUploadedFile("b.png", buf.getvalue(), content_type="image/png")})
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["form"].errors)
+        proj.refresh_from_db()
+        self.assertEqual(proj.template.title, "قالب نو")
+        self.assertIn(f"?project={proj.pk}", r["Location"])
+
+    def test_next_param_only_accepts_internal_dashboard_urls(self):
+        self.new()
+        proj = CertProject.objects.get()
+        url = reverse("certs:project_settings", args=[proj.pk])
+        r = self.client.post(url, {"step": "data", "national_col": "کد ملی", "personnel_col": "کد پرسنلی",
+                                   "lookup_mode": "either", "next": "https://evil.example/"})
+        self.assertEqual(r["Location"], reverse("certs:step", args=[proj.pk, "data"]))
+        r = self.client.post(url, {"step": "data", "national_col": "کد ملی", "personnel_col": "کد پرسنلی",
+                                   "lookup_mode": "either", "next": "//evil.example/"})
+        self.assertEqual(r["Location"], reverse("certs:step", args=[proj.pk, "data"]))
+
+    def test_unknown_step_is_404_and_locked_project_cannot_change_template(self):
+        self.new()
+        proj = CertProject.objects.get()
+        self.assertEqual(self.step(proj.pk, "nope").status_code, 404)
+        proj.status = "active"
+        proj.save()
+        r = self.client.post(reverse("certs:project_template", args=[proj.pk]), {"template": self.tpl.pk})
+        self.assertEqual(r.status_code, 302)
+        proj.refresh_from_db()
+        self.assertIsNone(proj.template)
+
+    def test_blocker_groups_are_split_by_step(self):
+        rows = [["نام", "نام خانوادگی", "کد پرسنلی", "کد ملی"], ["الف", "یک", 1, "0499370899"], ["ب", "دو", 2, "0499370899"]]
+        self.new(rows)
+        job = services.Job.load(CertProject.objects.get().pk, self.author)
+        g = job.blocker_groups()
+        self.assertTrue(g["data"])                       # کد ملی تکراری
+        self.assertTrue(any("قالب" in b for b in g["template"]))
+        self.assertEqual(g["issue"], [])
+        self.assertEqual(job.blockers(), g["data"] + g["template"] + g["issue"])
+
+
+# ───────────────────────── «گواهی‌های من» (جست‌وجوی سراسری) ─────────────────────────
+class PortalTests(Base):
+    """کمک‌های start/ready را از FlowTests قرض می‌گیرد (بدون اجرای دوبارهٔ تست‌های آن)."""
+
+    start = FlowTests.start
+    ready = FlowTests.ready
+
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.signer = self.make_signer()
+        self.tpl = self.make_template(user=self.author, signer=self.signer)
+
+    def _project(self, title, prefix, rows=None, **extra):
+        pk = self.start(rows=rows)
+        self.ready(pk, title=title, serial_prefix=prefix, **extra)
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        proj = CertProject.objects.get(pk=pk)
+        self.assertEqual(proj.status, "active", services.Job.load(pk, self.author).blockers())
+        return proj
+
+    def _two_projects(self):
+        a = self._project("دورهٔ هوش مصنوعی", "AI-")
+        b = self._project("کارگاه امنیت / سایبری", "SEC-")
+        self.client.logout()
+        return a, b
+
+    def test_lookup_returns_all_projects_for_person(self):
+        a, b = self._two_projects()
+        r = self.client.post(reverse("certificates:my"), {"code": "۰۴۹۹۳۷۰۸۹۹"})
+        self.assertRedirects(r, reverse("certificates:my_list"), fetch_redirect_response=False)
+        page = self.client.get(reverse("certificates:my_list"))
+        self.assertEqual(len(page.context["items"]), 2)
+        self.assertContains(page, "دورهٔ هوش مصنوعی")
+        self.assertContains(page, "کارگاه امنیت / سایبری")
+        self.assertContains(page, "AI-۰۰۰۱")
+        self.assertContains(page, reverse("certificates:my_zip", args=["pdf"]))
+        self.assertNotContains(page, "0499370899")
+        self.assertEqual(a.access_logs.filter(kind="receipt_ok").count(), 1)
+
+    def test_personnel_number_works_and_is_person_specific(self):
+        self._two_projects()
+        self.client.post(reverse("certificates:my"), {"code": "1002"})
+        items = self.client.get(reverse("certificates:my_list")).context["items"]
+        self.assertEqual({i["name"] for i in items}, {"مریم احمدی"})
+        self.assertEqual(len(items), 2)
+
+    @override_settings(CERT_PORTAL_ALLOW_PERSONNEL=False)
+    def test_personnel_can_be_disabled_globally(self):
+        self._two_projects()
+        r = self.client.post(reverse("certificates:my"), {"code": "1002"})
+        self.assertContains(r, "پیدا نشد")
+        r = self.client.post(reverse("certificates:my"), {"code": "0067749828"})
+        self.assertEqual(r.status_code, 302)
+
+    def test_only_active_projects_and_project_lookup_mode_respected(self):
+        a = self._project("دورهٔ فقط کد ملی", "N-", lookup_mode="national")
+        b = self._project("دورهٔ آزاد", "F-")
+        self.client.force_login(self.author)
+        self.client.post(reverse("certs:project_status", args=[b.pk]), {"action": "deactivate"})
+        self.client.logout()
+        r = self.client.post(reverse("certificates:my"), {"code": "1001"})         # پرسنلی: A فقط ملی، B غیرفعال
+        self.assertContains(r, "پیدا نشد")
+        self.client.post(reverse("certificates:my"), {"code": "0499370899"})
+        items = self.client.get(reverse("certificates:my_list")).context["items"]
+        self.assertEqual([i["project"].pk for i in items], [a.pk])
+
+    def test_ambiguous_match_inside_a_project_is_hidden(self):
+        proj = self._project("دورهٔ مبهم", "AMB-")
+        from .models import Participant
+        p = Participant.objects.filter(project=proj, personnel_key="1001").first()
+        other = Participant.objects.filter(project=proj).exclude(pk=p.pk, ).first()
+        Participant.objects.filter(pk=other.pk).update(personnel_key="1001")        # دو نفر با یک شمارهٔ پرسنلی
+        self.client.logout()
+        r = self.client.post(reverse("certificates:my"), {"code": "1001"})
+        self.assertContains(r, "پیدا نشد")
+
+    def test_results_need_prior_lookup(self):
+        self._two_projects()
+        self.assertEqual(self.client.get(reverse("certificates:my_list")).status_code, 302)
+        for name, args in (("my_thumb", ["x" * 22]), ("my_image", ["x" * 22]), ("my_detail", ["x" * 22]),
+                           ("my_download", ["x" * 22, "pdf"]), ("my_zip", ["pdf"])):
+            self.assertEqual(self.client.get(reverse(f"certificates:{name}", args=args)).status_code, 404, name)
+
+    def test_downloads_named_after_course_and_zip(self):
+        a, b = self._two_projects()
+        self.client.post(reverse("certificates:my"), {"code": "0499370899"})
+        cert = a.certificates.first()
+        pdf = self.client.get(reverse("certificates:my_download", args=[cert.verify_id, "pdf"]))
+        self.assertTrue(b"".join(pdf.streaming_content).startswith(b"%PDF"))
+        disp = pdf["Content-Disposition"]
+        self.assertIn("attachment", disp)
+        from urllib.parse import quote
+        self.assertIn(quote("دورهٔ هوش مصنوعی.pdf"), disp)
+        png = self.client.get(reverse("certificates:my_download", args=[cert.verify_id, "png"]))
+        self.assertTrue(b"".join(png.streaming_content).startswith(b"\x89PNG"))
+        self.assertEqual(self.client.get(reverse("certificates:my_thumb", args=[cert.verify_id]))["Content-Type"], "image/jpeg")
+        self.assertEqual(self.client.get(reverse("certificates:my_image", args=[cert.verify_id]))["Content-Type"], "image/jpeg")
+        self.assertContains(self.client.get(reverse("certificates:my_detail", args=[cert.verify_id])), "دانلود PDF")
+        z = self.client.get(reverse("certificates:my_zip", args=["pdf"]))
+        self.assertEqual(z["Content-Type"], "application/zip")
+        zf = zipfile.ZipFile(io.BytesIO(b"".join(z.streaming_content)))
+        names = sorted(zf.namelist())
+        self.assertEqual(names, sorted(["دورهٔ هوش مصنوعی.pdf", "کارگاه امنیت سایبری.pdf"]))   # «/» از نام فایل حذف می‌شود
+        self.assertTrue(all(zf.read(n).startswith(b"%PDF") for n in names))
+        self.assertEqual(self.client.get(reverse("certificates:my_zip", args=["exe"])).status_code, 404)
+
+    def test_same_title_in_zip_gets_serial_suffix(self):
+        self._project("دورهٔ تکراری", "D1-")
+        self._project("دورهٔ تکراری", "D2-")
+        self.client.logout()
+        self.client.post(reverse("certificates:my"), {"code": "0499370899"})
+        z = self.client.get(reverse("certificates:my_zip", args=["png"]))
+        names = zipfile.ZipFile(io.BytesIO(b"".join(z.streaming_content))).namelist()
+        self.assertEqual(len(names), 2)
+        self.assertEqual(len(set(names)), 2)
+
+    def test_revoked_certificate_listed_but_not_downloadable(self):
+        a, b = self._two_projects()
+        from .models import Certificate
+        cert = Certificate.objects.filter(project=a, participant__national_key="0499370899").first()
+        services.set_certificate_status(cert, self.admin, True, "اشتباه")
+        self.client.post(reverse("certificates:my"), {"code": "0499370899"})
+        page = self.client.get(reverse("certificates:my_list"))
+        self.assertContains(page, "باطل شده")
+        self.assertEqual(self.client.get(reverse("certificates:my_download", args=[cert.verify_id, "pdf"])).status_code, 404)
+        z = self.client.get(reverse("certificates:my_zip", args=["pdf"]))
+        self.assertEqual(len(zipfile.ZipFile(io.BytesIO(b"".join(z.streaming_content))).namelist()), 1)
+
+    def test_unknown_code_generic_error_and_lockout(self):
+        self._two_projects()
+        url = reverse("certificates:my")
+        for _ in range(6):
+            self.assertContains(self.client.post(url, {"code": "9999999999"}), "پیدا نشد")
+        self.assertEqual(self.client.post(url, {"code": "0499370899"}).status_code, 429)
+
+    def test_form_get_clears_previous_result_and_short_code_rejected(self):
+        self._two_projects()
+        self.client.post(reverse("certificates:my"), {"code": "0499370899"})
+        self.assertEqual(self.client.get(reverse("certificates:my_list")).status_code, 200)
+        self.client.get(reverse("certificates:my"))
+        self.assertEqual(self.client.get(reverse("certificates:my_list")).status_code, 302)
+        self.assertContains(self.client.post(reverse("certificates:my"), {"code": "12"}), "پیدا نشد")
+
+    def test_result_expires(self):
+        self._two_projects()
+        self.client.post(reverse("certificates:my"), {"code": "0499370899"})
+        s = self.client.session
+        s["cert_my"]["t"] = int(time.time()) - 31 * 60
+        s.save()
+        self.assertEqual(self.client.get(reverse("certificates:my_list")).status_code, 302)
+
+    def test_home_has_button_and_dashboard_shows_portal_link(self):
+        r = self.client.get(reverse("core:home"))
+        self.assertContains(r, reverse("certificates:my"))
+        proj = self._project("دورهٔ لینک", "LK-")
+        self.client.force_login(self.author)
+        page = self.client.get(reverse("certs:project", args=[proj.pk]))
+        self.assertContains(page, reverse("certificates:my"))

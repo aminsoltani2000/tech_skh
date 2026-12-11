@@ -44,6 +44,18 @@
   </aside>
 </section>
 
+{# ─────────── دریافت گواهی (سراسری، با کد ملی یا شمارهٔ پرسنلی) ─────────── #}
+<section class="cert-cta" aria-labelledby="cert-cta-title">
+  <div class="cert-cta__main">
+    <span class="quick__ico"><svg class="ico" aria-hidden="true"><use href="#i-award"/></svg></span>
+    <div>
+      <h2 class="cert-cta__title" id="cert-cta-title">دریافت گواهی</h2>
+      <p class="cert-cta__text">با وارد کردن کد ملی یا شمارهٔ پرسنلی، همهٔ گواهی‌ها و تقدیرنامه‌های خود را ببینید و دانلود کنید.</p>
+    </div>
+  </div>
+  <a class="btn btn--accent" href="{% url 'certificates:my' %}">گواهی‌های من <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+</section>
+
 {# ─────────── دسترسی سریع ─────────── #}
 <section class="section" aria-labelledby="quick-title">
   <div class="section__head"><h2 class="section__title" id="quick-title">دسترسی سریع</h2></div>

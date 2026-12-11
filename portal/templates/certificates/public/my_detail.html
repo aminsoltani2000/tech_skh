@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% load static core_tags %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4">{% endblock %}
+{% block main %}
+<section class="page-head"><div class="wrap"><h1>{{ project.title }}</h1><p class="muted">{{ name }}</p></div></section>
+<section class="section"><div class="wrap">
+  <div class="verify {% if cert.is_valid %}verify--ok{% else %}verify--bad{% endif %}" style="max-width:900px">
+  {% if cert.is_valid %}
+    <p class="verify__lead">شمارهٔ <span class="ltr">{{ cert.serial|fa_digits }}</span>{% if date %} · {{ date|fa_digits }}{% endif %}</p>
+    <div class="cert-prev"><img src="{% url 'certificates:my_image' cert.verify_id %}" alt="گواهی {{ project.title }}"></div>
+    <p style="margin-top:16px">
+      <a class="btn" href="{% url 'certificates:my_download' cert.verify_id 'pdf' %}">دانلود PDF</a>
+      <a class="btn btn--ghost" href="{% url 'certificates:my_download' cert.verify_id 'png' %}">دانلود تصویر PNG</a>
+      <a class="btn btn--ghost" href="{% url 'certificates:my_list' %}">‹ همهٔ گواهی‌های من</a>
+    </p>
+  {% else %}
+    <p class="verify__badge">این گواهی باطل شده است</p>
+    <p class="verify__lead">{{ project.title }} · شمارهٔ <span class="ltr">{{ cert.serial|fa_digits }}</span>. برای اطلاعات بیشتر با برگزارکننده تماس بگیرید.</p>
+    <p><a class="btn btn--ghost" href="{% url 'certificates:my_list' %}">‹ همهٔ گواهی‌های من</a></p>
+  {% endif %}
+  </div>
+</div></section>
+{% endblock %}

@@ -6,7 +6,10 @@ app_name = "certs"
 
 urlpatterns = [
     path("", v.HomeView.as_view(), name="home"),
+    path("project/new/", v.ProjectNewView.as_view(), name="project_new"),
     path("project/<int:pk>/", v.ProjectView.as_view(), name="project"),
+    path("project/<int:pk>/step/<slug:step>/", v.StepView.as_view(), name="step"),
+    path("project/<int:pk>/template/", v.project_template, name="project_template"),
     path("project/<int:pk>/settings/", v.project_settings, name="project_settings"),
     path("project/<int:pk>/excel/", v.project_excel, name="project_excel"),
     path("project/<int:pk>/rows/", v.project_rows, name="project_rows"),
