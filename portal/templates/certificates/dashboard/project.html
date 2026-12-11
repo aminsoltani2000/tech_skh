@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}{{ job.title }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=6"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ {{ job.title }}</p><h1>{{ job.title }}

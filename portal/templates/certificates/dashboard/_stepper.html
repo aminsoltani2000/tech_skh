@@ -1,6 +1,6 @@
 {% load core_tags dash_tags %}
-{# نوار مراحل ساخت پروژهٔ گواهی؛ ورودی: stepper = [{key,label,n,url,state}] #}
-<nav class="wz" aria-label="مراحل ساخت پروژه">
+{# نوار مراحل ساخت پروژهٔ گواهی (شناور، منحنی، سبز)؛ ورودی: stepper = [{key,label,n,url,state}] و step #}
+<nav class="wz" aria-label="مراحل ساخت پروژه" style="--p:{% if step == 'data' %}.3333{% elif step == 'template' %}.6667{% elif step == 'publish' %}1{% else %}0{% endif %}">
   <ol class="wz__list">
     {% for s in stepper %}
     <li class="wz__item wz__item--{{ s.state }}"{% if s.state == 'current' %} aria-current="step"{% endif %}>
@@ -11,4 +11,5 @@
     </li>
     {% endfor %}
   </ol>
+  {% for s in stepper %}{% if s.state == 'current' %}<p class="wz__now">مرحلهٔ {{ s.n|fa_num }} از {{ stepper|length|fa_num }} · <b>{{ s.label }}</b></p>{% endif %}{% endfor %}
 </nav>

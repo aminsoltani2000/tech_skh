@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}پروژه‌های گواهی{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=6"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs">گواهی‌ها</p><h1>پروژه‌های گواهی و تقدیرنامه</h1>
   <p class="muted">هر پروژه شامل فهرست افراد، قالب و تنظیمات صدور است و ذخیره می‌ماند. فایل نهایی گواهی هیچ‌کس ذخیره نمی‌شود؛ هنگام دریافت یا پیش‌نمایش ساخته می‌شود.
@@ -9,7 +9,7 @@
 {% include "certificates/dashboard/_tabs.html" %}
 
 <section class="panel wz-intro">
-  <div class="panel__head"><h2>مراحل ساخت یک پروژه</h2><a class="btn" href="{% url 'certs:project_new' %}"><svg class="ico"><use href="#d-plus"/></svg>پروژهٔ جدید</a></div>
+  <div class="panel__head"><h2>مراحل ساخت یک پروژه</h2></div>
   <ol class="wz-flow">
     <li><b>اکسل افراد</b><span>فهرست افراد را بارگذاری کنید.</span></li>
     <li><b>بررسی و یکتایی</b><span>خطاها، تکراری‌ها و شناسهٔ کد ملی/پرسنلی بررسی می‌شود.</span></li>
