@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}طراحی «{{ tpl.title }}»{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs">{% if job %}<a href="{% url 'certs:step' job.pk 'template' %}">پروژهٔ «{{ job.title }}» ‹ قالب و امضا</a>{% else %}<a href="{% url 'certs:templates' %}">قالب‌ها</a>{% endif %}</p><h1>طراحی «{{ tpl.title }}»</h1></div>
   <div class="page-head__actions">{% if job %}<a class="btn btn--sm" href="{% url 'certs:step' job.pk 'template' %}">پایان طراحی و بازگشت به مراحل پروژه ‹</a>{% endif %}</div></div>

@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}تأیید و انتشار — {{ job.title }}{% endblock %}
-{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
+{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ {{ job.title }}</p><h1>تأیید و انتشار</h1>
   <p class="muted">تنظیمات صدور را ببینید، نمونهٔ چند نفر را بررسی کنید و پروژه را فعال کنید تا افراد بتوانند گواهی خود را بگیرند.</p></div></div>

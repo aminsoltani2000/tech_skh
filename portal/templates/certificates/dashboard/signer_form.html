@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}{% if is_new %}امضاکنندهٔ جدید{% else %}ویرایش امضاکننده{% endif %}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:signers' %}">امضاکننده‌ها</a></p><h1>{% if is_new %}امضاکنندهٔ جدید{% else %}ویرایش «{{ obj.name }}»{% endif %}</h1></div></div>
 <form method="post" enctype="multipart/form-data" class="panel narrow" novalidate>{% csrf_token %}

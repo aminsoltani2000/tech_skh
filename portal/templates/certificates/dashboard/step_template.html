@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}قالب و امضا — {{ job.title }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ {{ job.title }}</p><h1>قالب و امضا</h1>
   <p class="muted">قالبی را برگزینید یا بسازید؛ در طراح، متن‌ها، امضا، مهر و QR را روی پس‌زمینه می‌چینید. سپس ستون‌های اکسل را به متغیرهای قالب وصل کنید.</p></div></div>

@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}امضاکننده‌ها{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs">گواهی‌ها</p><h1>امضاکننده‌ها</h1><p class="muted">امضا و مهر را یک‌بار بارگذاری کنید؛ در هر قالب فقط انتخابش می‌کنید.</p></div>
   <div class="page-head__actions"><a class="btn" href="{% url 'certs:signer_new' %}"><svg class="ico"><use href="#d-plus"/></svg>امضاکنندهٔ جدید</a></div></div>

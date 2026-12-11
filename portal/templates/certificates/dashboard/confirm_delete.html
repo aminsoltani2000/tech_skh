@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}تأیید حذف{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=3">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=4"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
 {% block content %}
 <div class="panel confirm"><span class="confirm__ico"><svg class="ico"><use href="#d-trash"/></svg></span>
   <h1>{% if kind == 'template' %}حذف قالب «{{ obj.title }}»؟{% elif kind == 'project' %}حذف پروژهٔ «{{ obj.title }}»؟{% else %}حذف امضاکنندهٔ «{{ obj.name }}»؟{% endif %}</h1>

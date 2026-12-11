@@ -16,7 +16,7 @@
     {% if manage %}<td class="ltr">{% if r.issued %}{{ r.serial }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endif %}
     <td>{% if r.cert_status == 'revoked' %}<span class="badge badge--act-delete">باطل‌شده</span>{% elif r.issued %}<span class="badge badge--published">صادرشده</span>{% elif r.skipped %}<span class="badge badge--archived">کنار گذاشته</span>{% elif r.has_error %}<span class="badge badge--act-delete">خطا</span>{% elif r.problems %}<span class="badge badge--review">هشدار</span>{% else %}<span class="badge badge--published">سالم</span>{% endif %}
       {% for p in r.problems %}<small class="cert-p cert-p--{{ p.l }}">{{ p.m }}</small>{% endfor %}</td>
-    <td class="nowrap">
+    <td class="nowrap"><div class="cert-acts">
       {% if manage %}<a class="btn btn--ghost btn--sm" href="?row={{ r.n }}#preview">پیش‌نمایش</a>{% endif %}
       <a class="btn btn--ghost btn--sm" href="{% url 'certs:project_row_edit' job.pk r.n %}?next={{ request.get_full_path|urlencode }}">ویرایش</a>
       {% if manage %}
@@ -28,7 +28,7 @@
         {% endif %}
       {% elif not r.issued %}
         <form method="post" action="{% url 'certs:project_rows' job.pk %}" class="inline-form">{% csrf_token %}<input type="hidden" name="n" value="{{ r.n }}"><input type="hidden" name="action" value="{% if r.skipped %}unskip{% else %}skip{% endif %}"><input type="hidden" name="next" value="{{ request.get_full_path }}"><button class="btn btn--ghost btn--sm" type="submit">{% if r.skipped %}برگرداندن{% else %}کنار گذاشتن{% endif %}</button></form>
-      {% endif %}</td></tr>
+      {% endif %}</div></td></tr>
   {% empty %}<tr><td colspan="{{ sample_cols|length|add:5 }}" class="empty">ردیفی با این فیلتر نیست.</td></tr>{% endfor %}
   </tbody></table></div>
   {% include "core/public/_pagination.html" %}
