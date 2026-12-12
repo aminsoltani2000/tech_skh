@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}{% if is_new %}قالب جدید{% else %}ویرایش قالب{% endif %}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=6"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><script src="{% static 'js/cert-ui.js' %}?v=2" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs">{% if job %}<a href="{% url 'certs:step' job.pk 'template' %}">پروژهٔ «{{ job.title }}» ‹ قالب و امضا</a>{% else %}<a href="{% url 'certs:templates' %}">قالب‌ها</a>{% endif %}</p><h1>{% if is_new %}قالب جدید{% else %}ویرایش «{{ obj.title }}»{% endif %}</h1></div></div>
 <form method="post" enctype="multipart/form-data" class="panel narrow" novalidate>{% csrf_token %}

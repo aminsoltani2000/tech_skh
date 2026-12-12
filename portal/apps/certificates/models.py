@@ -16,12 +16,11 @@ class CertKind(models.TextChoices):
 
 
 class Signer(TimeStampedModel):
-    """امضاکنندهٔ ذخیره‌شده (امضا و مهر یک‌بار بارگذاری می‌شود و در همهٔ قالب‌ها قابل استفاده است)."""
+    """امضاکنندهٔ ذخیره‌شده (امضا یک‌بار بارگذاری می‌شود و در همهٔ قالب‌ها قابل استفاده است). مهر و نشان جدا نگه‌داری می‌شود (Stamp)."""
 
     name = models.CharField("نام امضاکننده", max_length=120)
     title = models.CharField("سمت", max_length=160, blank=True, help_text="مثلاً «مدیرکل آموزش‌وپرورش خراسان جنوبی»")
     signature = models.ImageField("تصویر امضا", upload_to=upload_to_uuid)
-    stamp = models.ImageField("تصویر مهر (اختیاری)", upload_to=upload_to_uuid, blank=True)
     is_active = models.BooleanField("فعال", default=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False
@@ -36,6 +35,25 @@ class Signer(TimeStampedModel):
         return f"{self.name} — {self.title}" if self.title else self.name
 
 
+class Stamp(TimeStampedModel):
+    """مهر یا نشان ذخیره‌شده (مثل مهر اداره یا آرم)؛ مستقل از امضاکننده. یک‌بار بارگذاری و در هر قالب انتخاب می‌شود."""
+
+    name = models.CharField("نام مهر / نشان", max_length=120, help_text="مثلاً «مهر اداره‌کل» یا «آرم آموزش‌وپرورش»")
+    image = models.ImageField("تصویر مهر / نشان", upload_to=upload_to_uuid)
+    is_active = models.BooleanField("فعال", default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False
+    )
+
+    class Meta:
+        verbose_name = "مهر و نشان"
+        verbose_name_plural = "مهر و نشان‌ها"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
 class CertTemplate(TimeStampedModel):
     """قالب گواهی/تقدیرنامه: تصویر پس‌زمینه + عناصر چیده‌شده (متن غنی، امضا، مهر، QR). قابل استفادهٔ دوباره."""
 
@@ -47,6 +65,7 @@ class CertTemplate(TimeStampedModel):
     design = models.JSONField("طرح (عناصر)", default=list, blank=True)
     version = models.PositiveIntegerField(default=1)
     is_active = models.BooleanField("فعال", default=True)
+    is_ready = models.BooleanField("قالب آماده", default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", editable=False
     )
@@ -65,7 +84,11 @@ class CertTemplate(TimeStampedModel):
 
     @property
     def signer_ids(self) -> set:
-        return {el.get("signer") for el in (self.design or []) if el.get("type") in ("signature", "stamp") and el.get("signer")}
+        return {el.get("signer") for el in (self.design or []) if el.get("type") == "signature" and el.get("signer")}
+
+    @property
+    def stamp_ids(self) -> set:
+        return {el.get("stamp") for el in (self.design or []) if el.get("type") == "stamp" and el.get("stamp")}
 
 
 # ───────────────────────── پروژه، افراد و گواهی‌های صادرشده ─────────────────────────
@@ -93,6 +116,12 @@ class LookupMode(models.TextChoices):
     PERSONNEL = "personnel", "فقط شمارهٔ پرسنلی"
 
 
+class LetterMode(models.TextChoices):
+    FIXED = "fixed", "شماره و سریال (دستی)"
+    COLUMN = "column", "از ستون اکسل"
+    SERIAL = "serial", "همان شمارهٔ گواهی"
+
+
 class CertProject(TimeStampedModel):
     """
     پروژهٔ صدور گواهی: عنوان + قالب + فهرست افراد (دائمی) + تنظیمات صدور.
@@ -111,8 +140,16 @@ class CertProject(TimeStampedModel):
     column_map = models.JSONField(default=dict, blank=True)
     name_pattern = models.CharField("الگوی نام", max_length=200, blank=True)
     issue_date = models.DateField("تاریخ صدور", null=True, blank=True)
-    serial_prefix = models.CharField("پیشوند شمارهٔ گواهی", max_length=16, blank=True)
-    serial_start = models.PositiveIntegerField("شروع شماره‌گذاری", default=1)
+    letter_mode = models.CharField("روش شمارهٔ نامه", max_length=8, choices=LetterMode.choices, default=LetterMode.FIXED)
+    letter_number = models.CharField(
+        "شمارهٔ نامه", max_length=60, blank=True,
+        help_text="حالت «شماره و سریال»: خود شماره؛ حالت «از ستون اکسل»: نام ستون؛ حالت «همان شمارهٔ گواهی»: بدون استفاده.")
+    letter_serial = models.CharField(
+        "سریال نامه", max_length=12, blank=True,
+        help_text="فقط رقم. اگر پر باشد، شمارهٔ نامه به شکل «شماره/سریال» چاپ می‌شود (مثلاً ۵۵۶۵۷۵/۲۱).")
+    letter_serial_increment = models.BooleanField(
+        "سریال برای هر گواهی یکی زیاد شود", default=False,
+        help_text="گواهی اول ۵۵۶۵۷۵/۲۱، دوم ۵۵۶۵۷۵/۲۲ و همین‌طور ادامه.")
     issuer_name = models.CharField("نام صادرکننده", max_length=160, blank=True)
     national_col = models.CharField("ستون کد ملی", max_length=120, blank=True)
     personnel_col = models.CharField("ستون شمارهٔ پرسنلی", max_length=120, blank=True)
@@ -173,6 +210,8 @@ class Certificate(models.Model):
     project = models.ForeignKey(CertProject, on_delete=models.CASCADE, related_name="certificates")
     participant = models.OneToOneField(Participant, on_delete=models.CASCADE, related_name="certificate")
     serial = models.CharField("شمارهٔ گواهی", max_length=40, unique=True)
+    letter = models.CharField("شمارهٔ نامه (ثبت‌شده)", max_length=80, blank=True)
+    letter_seq = models.PositiveIntegerField("سریال نامه (عددی)", null=True, blank=True)
     verify_id = models.CharField(max_length=40, unique=True, default=new_verify_id, editable=False)
     status = models.CharField(max_length=8, choices=CertStatus.choices, default=CertStatus.VALID, db_index=True)
     issued_at = models.DateTimeField(default=timezone.now)
@@ -208,3 +247,14 @@ class CertAccessLog(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class SerialCounter(models.Model):
+    """شمارندهٔ شمارهٔ گواهی برای هر پیشوند (مثل CERT-1405-). فقط بالا می‌رود؛ پس شماره‌ای هرگز دوباره استفاده نمی‌شود،
+    حتی اگر پروژه یا گواهی‌اش حذف شده باشد."""
+
+    prefix = models.CharField(max_length=40, primary_key=True)
+    last = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"{self.prefix}{self.last:04d}"

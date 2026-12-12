@@ -1,11 +1,17 @@
 from django.contrib import admin
 
-from .models import CertTemplate, Signer
+from .models import CertTemplate, Signer, Stamp
 
 
 @admin.register(Signer)
 class SignerAdmin(admin.ModelAdmin):
     list_display = ("name", "title", "is_active", "created_at")
+    list_filter = ("is_active",)
+
+
+@admin.register(Stamp)
+class StampAdmin(admin.ModelAdmin):
+    list_display = ("name", "is_active", "created_at")
     list_filter = ("is_active",)
 
 

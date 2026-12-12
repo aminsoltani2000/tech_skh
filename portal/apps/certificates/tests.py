@@ -9,7 +9,7 @@ import zipfile
 import openpyxl
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from PIL import Image, ImageDraw
 
@@ -17,8 +17,9 @@ from apps.accounts.models import Role, User
 from apps.core.testing import PW
 
 from . import design, excel, rendering, services
+from . import permissions as cperms
 from .fonts import default_family, family_names
-from .models import CertProject, CertTemplate, Signer
+from .models import Certificate, CertProject, CertTemplate, SerialCounter, Signer, Stamp
 from .pdfwriter import PdfBuilder
 
 TMP = tempfile.mkdtemp(prefix="certtest-")
@@ -81,7 +82,19 @@ class Base(TestCase):
         s.save()
         return s
 
-    def make_template(self, user=None, with_design=True, signer=None):
+    def make_stamp(self, name="مهر اداره", user=None, active=True):
+        from django.core.files.base import ContentFile
+
+        im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+        ImageDraw.Draw(im).ellipse([10, 10, 190, 190], outline=(180, 20, 20, 255), width=14)
+        buf = io.BytesIO()
+        im.save(buf, "PNG")
+        m = Stamp(name=name, created_by=user, is_active=active)
+        m.image.save("m.png", ContentFile(buf.getvalue()), save=False)
+        m.save()
+        return m
+
+    def make_template(self, user=None, with_design=True, signer=None, stamp=None):
         from django.core.files.base import ContentFile
 
         t = CertTemplate(title="تقدیرنامه", created_by=user or self.admin, width_px=1200, height_px=850)
@@ -97,6 +110,8 @@ class Base(TestCase):
             ]
             if signer:
                 els.append({"id": "s1", "type": "signature", "x": .5, "y": .8, "w": .2, "h": .15, "signer": signer.pk, "caption": True})
+            if stamp:
+                els.append({"id": "m1", "type": "stamp", "x": .3, "y": .8, "w": .15, "h": .2, "stamp": stamp.pk})
             t.design, err = design.clean_design(els, family_names(), default_family(), None)
             assert err is None, err
         t.save()
@@ -431,7 +446,7 @@ class FlowTests(Base):
         return int(r["Location"].rstrip("/").split("/")[-1])
 
     def ready(self, pk, **extra):
-        data = {"title": "دورهٔ هوش مصنوعی", "issue_date": "2026-12-01", "serial_prefix": "CERT-1405-", "serial_start": 1,
+        data = {"title": "دورهٔ هوش مصنوعی", "issue_date": "2026-12-01",
                 "name_pattern": "{نام} {نام خانوادگی}", "national_col": "کد ملی", "personnel_col": "کد پرسنلی",
                 "lookup_mode": "either", **extra}
         job = services.Job.load(pk, self.author)
@@ -504,14 +519,30 @@ class FlowTests(Base):
         self.assertEqual(self.client.post(reverse("certs:project_delete", args=[pk])).status_code, 302)
         self.assertTrue(CertProject.objects.filter(pk=pk).exists())
 
-    def test_serial_clash_with_other_project_blocks_activation(self):
+    def test_serials_are_automatic_and_never_clash_across_projects(self):
         pk1 = self.start()
         self.ready(pk1)
         self.client.post(reverse("certs:project_activate", args=[pk1]))
         pk2 = self.start()
         self.ready(pk2)
         self.client.post(reverse("certs:project_activate", args=[pk2]))
-        self.assertNotEqual(services.Job.load(pk2, self.author).project.status, "active")
+        p1, p2 = CertProject.objects.get(pk=pk1), CertProject.objects.get(pk=pk2)
+        self.assertEqual((p1.status, p2.status), ("active", "active"))
+        self.assertEqual(list(p1.certificates.order_by("serial").values_list("serial", flat=True)), ["CERT-1405-0001", "CERT-1405-0002", "CERT-1405-0003"])
+        self.assertEqual(list(p2.certificates.order_by("serial").values_list("serial", flat=True)), ["CERT-1405-0004", "CERT-1405-0005", "CERT-1405-0006"])
+
+    def test_deleted_project_numbers_are_never_reused(self):
+        pk1 = self.start()
+        self.ready(pk1)
+        self.client.post(reverse("certs:project_activate", args=[pk1]))
+        self.client.post(reverse("certs:project_status", args=[pk1]), {"action": "deactivate"})
+        self.assertEqual(self.client.post(reverse("certs:project_delete", args=[pk1])).status_code, 302)
+        self.assertFalse(Certificate.objects.exists())
+        pk2 = self.start()
+        self.ready(pk2)
+        self.client.post(reverse("certs:project_activate", args=[pk2]))
+        self.assertEqual(list(CertProject.objects.get(pk=pk2).certificates.order_by("serial").values_list("serial", flat=True)),
+                         ["CERT-1405-0004", "CERT-1405-0005", "CERT-1405-0006"])
 
     def _active(self):
         pk = self.start()
@@ -819,18 +850,19 @@ class WizardTests(Base):
         self.new()
         proj = CertProject.objects.get()
         url = reverse("certs:project_settings", args=[proj.pk])
-        self.client.post(url, {"step": "publish", "title": "عنوان نو", "serial_prefix": "ZZ-", "serial_start": 7,
+        self.client.post(url, {"step": "publish", "title": "عنوان نو", "letter_mode": "fixed", "letter_number": "556575",
+                               "letter_serial": "۲۱", "letter_serial_increment": "on",
                                "issue_date": "2026-12-01", "ignore_warnings": "on", "lookup_mode": "national"})
         proj.refresh_from_db()
-        self.assertEqual((proj.title, proj.serial_prefix, proj.serial_start), ("عنوان نو", "ZZ-", 7))
+        self.assertEqual((proj.title, proj.letter_number, proj.letter_serial, proj.letter_serial_increment), ("عنوان نو", "556575", "21", True))
         self.assertFalse(proj.ignore_warnings)           # فیلد مرحلهٔ دیگر دست نخورد
         self.assertEqual(proj.lookup_mode, "either")
         self.assertEqual((proj.national_col, proj.personnel_col), ("کد ملی", "کد پرسنلی"))
         self.client.post(url, {"step": "data", "national_col": "کد ملی", "personnel_col": "", "lookup_mode": "national",
-                               "name_pattern": "{نام}", "ignore_warnings": "on", "serial_prefix": "HACK"})
+                               "name_pattern": "{نام}", "ignore_warnings": "on", "letter_serial": "999"})
         proj.refresh_from_db()
         self.assertEqual((proj.lookup_mode, proj.personnel_col, proj.ignore_warnings), ("national", "", True))
-        self.assertEqual(proj.serial_prefix, "ZZ-")      # مرحلهٔ داده شماره‌گذاری را عوض نمی‌کند
+        self.assertEqual((proj.letter_serial, proj.letter_serial_increment), ("21", True))   # مرحلهٔ داده شمارهٔ نامه را عوض نمی‌کند
         self.assertEqual(proj.issue_date.isoformat(), "2026-12-01")
 
     def test_data_step_requires_an_identifier_column(self):
@@ -856,12 +888,12 @@ class WizardTests(Base):
         self.assertEqual(r.context["blockers"], [])
         # فعال‌سازی از همان فرم تنظیمات (ذخیره + فعال‌سازی)
         r = self.client.post(reverse("certs:project_activate", args=[proj.pk]), {
-            "step": "publish", "title": "عنوان نهایی", "issue_date": "2026-12-02", "serial_prefix": "PZ-1405-", "serial_start": 1})
+            "step": "publish", "title": "عنوان نهایی", "issue_date": "2026-12-02"})
         self.assertEqual(r.status_code, 302)
         proj.refresh_from_db()
-        self.assertEqual((proj.status, proj.title, proj.serial_prefix), ("active", "عنوان نهایی", "PZ-1405-"))
+        self.assertEqual((proj.status, proj.title), ("active", "عنوان نهایی"))
         self.assertEqual(proj.certificates.count(), 2)
-        self.assertTrue(proj.certificates.filter(serial="PZ-1405-0001").exists())
+        self.assertTrue(proj.certificates.filter(serial="CERT-1405-0001").exists())
         # پروژهٔ فعال: مراحل به صفحهٔ مدیریت می‌روند و صفحهٔ مدیریت باز می‌شود
         self.assertEqual(self.step(proj.pk, "data")["Location"], reverse("certs:project", args=[proj.pk]))
         self.assertEqual(self.client.get(reverse("certs:project", args=[proj.pk])).status_code, 200)
@@ -933,17 +965,17 @@ class PortalTests(Base):
         self.signer = self.make_signer()
         self.tpl = self.make_template(user=self.author, signer=self.signer)
 
-    def _project(self, title, prefix, rows=None, **extra):
+    def _project(self, title, rows=None, **extra):
         pk = self.start(rows=rows)
-        self.ready(pk, title=title, serial_prefix=prefix, **extra)
+        self.ready(pk, title=title, **extra)
         self.client.post(reverse("certs:project_activate", args=[pk]))
         proj = CertProject.objects.get(pk=pk)
         self.assertEqual(proj.status, "active", services.Job.load(pk, self.author).blockers())
         return proj
 
     def _two_projects(self):
-        a = self._project("دورهٔ هوش مصنوعی", "AI-")
-        b = self._project("کارگاه امنیت / سایبری", "SEC-")
+        a = self._project("دورهٔ هوش مصنوعی")
+        b = self._project("کارگاه امنیت / سایبری")
         self.client.logout()
         return a, b
 
@@ -955,7 +987,8 @@ class PortalTests(Base):
         self.assertEqual(len(page.context["items"]), 2)
         self.assertContains(page, "دورهٔ هوش مصنوعی")
         self.assertContains(page, "کارگاه امنیت / سایبری")
-        self.assertContains(page, "AI-۰۰۰۱")
+        self.assertContains(page, "CERT-۱۴۰۵-۰۰۰۱")      # علی در پروژهٔ اول
+        self.assertContains(page, "CERT-۱۴۰۵-۰۰۰۴")      # و در پروژهٔ دوم (شمارنده ادامه می‌یابد)
         self.assertContains(page, reverse("certificates:my_zip", args=["pdf"]))
         self.assertNotContains(page, "0499370899")
         self.assertEqual(a.access_logs.filter(kind="receipt_ok").count(), 1)
@@ -976,8 +1009,8 @@ class PortalTests(Base):
         self.assertEqual(r.status_code, 302)
 
     def test_only_active_projects_and_project_lookup_mode_respected(self):
-        a = self._project("دورهٔ فقط کد ملی", "N-", lookup_mode="national")
-        b = self._project("دورهٔ آزاد", "F-")
+        a = self._project("دورهٔ فقط کد ملی", lookup_mode="national")
+        b = self._project("دورهٔ آزاد")
         self.client.force_login(self.author)
         self.client.post(reverse("certs:project_status", args=[b.pk]), {"action": "deactivate"})
         self.client.logout()
@@ -988,7 +1021,7 @@ class PortalTests(Base):
         self.assertEqual([i["project"].pk for i in items], [a.pk])
 
     def test_ambiguous_match_inside_a_project_is_hidden(self):
-        proj = self._project("دورهٔ مبهم", "AMB-")
+        proj = self._project("دورهٔ مبهم")
         from .models import Participant
         p = Participant.objects.filter(project=proj, personnel_key="1001").first()
         other = Participant.objects.filter(project=proj).exclude(pk=p.pk, ).first()
@@ -1028,8 +1061,8 @@ class PortalTests(Base):
         self.assertEqual(self.client.get(reverse("certificates:my_zip", args=["exe"])).status_code, 404)
 
     def test_same_title_in_zip_gets_serial_suffix(self):
-        self._project("دورهٔ تکراری", "D1-")
-        self._project("دورهٔ تکراری", "D2-")
+        self._project("دورهٔ تکراری")
+        self._project("دورهٔ تکراری")
         self.client.logout()
         self.client.post(reverse("certificates:my"), {"code": "0499370899"})
         z = self.client.get(reverse("certificates:my_zip", args=["png"]))
@@ -1075,7 +1108,406 @@ class PortalTests(Base):
     def test_home_has_button_and_dashboard_shows_portal_link(self):
         r = self.client.get(reverse("core:home"))
         self.assertContains(r, reverse("certificates:my"))
-        proj = self._project("دورهٔ لینک", "LK-")
+        proj = self._project("دورهٔ لینک")
         self.client.force_login(self.author)
         page = self.client.get(reverse("certs:project", args=[proj.pk]))
         self.assertContains(page, reverse("certificates:my"))
+
+
+# ───────────────────────── طراح دو مرحله‌ای: شمارهٔ نامه، امضای خود کاربر، قالب آماده ─────────────────────────
+class TwoStepDesignerTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.tpl = self.make_template(user=self.author)
+        self.client.force_login(self.author)
+
+    def test_builtin_has_letter_number_and_not_external(self):
+        self.assertIn("شماره نامه", design.BUILTIN_VARIABLES)
+        els = [{"type": "text", "paras": [{"r": [{"t": "نامه {شماره نامه} {نام}"}]}]}]
+        cleaned, err = design.clean_design(els, family_names(), default_family(), None)
+        self.assertIsNone(err)
+        self.assertEqual(design.external_variables(cleaned), ["نام"])
+
+    def test_strip_excel_elements_keeps_builtins_signature_qr(self):
+        sg = self.make_signer(user=self.author)
+        els = [
+            {"id": "a", "type": "text", "paras": [{"r": [{"t": "{نام}"}]}]},
+            {"id": "b", "type": "text", "paras": [{"r": [{"t": "شماره {شماره نامه}"}]}]},
+            {"id": "c", "type": "text", "paras": [{"r": [{"t": "ثابت"}]}]},
+            {"id": "d", "type": "text", "paras": [{"r": [{"t": "{تاریخ صدور} و {ستون}"}]}]},
+            {"id": "q", "type": "qr", "x": .5, "y": .5, "w": .1, "h": .1},
+            {"id": "s", "type": "signature", "signer": sg.pk, "x": .5, "y": .5, "w": .2, "h": .1},
+        ]
+        cleaned, err = design.clean_design(els, family_names(), default_family(), None)
+        self.assertIsNone(err)
+        kept = {e["id"] for e in design.strip_excel_elements(cleaned)}
+        self.assertEqual(kept, {"b", "c", "q", "s"})
+
+    def test_own_signers_only_even_for_admin(self):
+        mine = self.make_signer("مال ادمین", user=self.admin)
+        other = self.make_signer("مال همکار", user=self.author)
+        self.assertEqual(set(cperms.own_signers_for(self.admin)), {mine})
+        self.assertEqual(set(cperms.signers_for(self.admin)), {mine, other})   # مدیریت همه می‌ماند
+        self.client.force_login(self.admin)
+        r = self.client.get(reverse("certs:template_design", args=[self.tpl.pk]))
+        self.assertEqual(r.status_code, 200)
+        signers = r.context["initial"]["signers"]
+        self.assertEqual([x["id"] for x in signers], [mine.pk])
+
+    def test_admin_save_keeps_existing_other_signer_on_template(self):
+        other = self.make_signer("مال همکار", user=self.author)
+        tpl = self.make_template(user=self.author, signer=other)
+        self.client.force_login(self.admin)
+        r = self.client.post(reverse("certs:template_save", args=[tpl.pk]), json.dumps({"elements": tpl.design}), content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(any(e.get("signer") == other.pk for e in r.json()["elements"]))
+
+    def test_template_ready_drops_excel_boxes_and_marks_ready(self):
+        r = self.client.post(reverse("certs:template_ready", args=[self.tpl.pk]))
+        self.assertEqual(r.status_code, 302)
+        ready = CertTemplate.objects.get(is_ready=True)
+        self.assertNotEqual(ready.pk, self.tpl.pk)
+        self.assertEqual(ready.background.name != self.tpl.background.name, True)
+        ids = {e["id"] for e in ready.design}
+        self.assertNotIn("t1", ids)       # {نام} {نام خانوادگی}
+        self.assertNotIn("t2", ids)       # {کد پرسنلی}
+        self.assertIn("t3", ids)          # فقط {شماره گواهی}
+        self.assertIn("q1", ids)
+        self.assertEqual(ready.variables, [])
+        self.assertFalse(CertTemplate.objects.get(pk=self.tpl.pk).is_ready)
+
+    def test_template_ready_requires_ownership(self):
+        self.client.force_login(self.author2)
+        self.allow(self.author2)
+        self.assertIn(self.client.post(reverse("certs:template_ready", args=[self.tpl.pk])).status_code, (403, 404))
+        self.assertFalse(CertTemplate.objects.filter(is_ready=True).exists())
+
+    def test_ready_badge_in_list(self):
+        self.client.post(reverse("certs:template_ready", args=[self.tpl.pk]))
+        r = self.client.get(reverse("certs:templates"))
+        self.assertContains(r, "قالب آماده")
+
+    def test_letter_value_modes(self):
+        p = CertProject(title="x", letter_mode="fixed", letter_number="۱۲/۳")
+        job = type("J", (), {"letter_mode": "fixed", "letter_number": "۱۲/۳"})()
+        row = services.Row(n=1, data={"شماره": "77"}, serial="KH-0001")
+        self.assertEqual(services.letter_value(job, row), "۱۲/۳")
+        job.letter_mode, job.letter_number = "column", "شماره"
+        self.assertEqual(services.letter_value(job, row), "77")
+        job.letter_mode = "serial"
+        self.assertEqual(services.letter_value(job, row), "KH-0001")
+        self.assertEqual(p.letter_mode, "fixed")
+
+    def test_designer_save_persists_letter_and_date_on_project(self):
+        job = CertProject.objects.create(title="پروژه", owner=self.author, template=self.tpl, columns=["نام", "شماره"])
+        data = {"elements": self.tpl.design, "project": job.pk, "letter": {"mode": "fixed", "value": " ۱۲۳ / ۴۵ "}, "issue_date": "2026-12-01"}
+        r = self.client.post(reverse("certs:template_save", args=[self.tpl.pk]), json.dumps(data), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        job.refresh_from_db()
+        self.assertEqual((job.letter_mode, job.letter_number), ("fixed", "۱۲۳ / ۴۵"))
+        self.assertEqual(job.issue_date.isoformat(), "2026-12-01")
+        data["letter"] = {"mode": "column", "value": "ستون ناموجود"}
+        self.client.post(reverse("certs:template_save", args=[self.tpl.pk]), json.dumps(data), content_type="application/json")
+        job.refresh_from_db()
+        self.assertEqual(job.letter_number, "")        # ستون نامعتبر پذیرفته نمی‌شود
+
+    def test_designer_cannot_write_to_other_users_project(self):
+        job = CertProject.objects.create(title="مال دیگری", owner=self.author2, template=self.tpl, columns=["نام"])
+        data = {"elements": [], "project": job.pk, "letter": {"mode": "fixed", "value": "999"}, "issue_date": "2026-12-01"}
+        self.client.post(reverse("certs:template_save", args=[self.tpl.pk]), json.dumps(data), content_type="application/json")
+        job.refresh_from_db()
+        self.assertEqual(job.letter_number, "")
+        self.assertIsNone(job.issue_date)
+
+    def test_publish_form_has_letter_fields(self):
+        from .forms import JobSettingsForm
+        f = JobSettingsForm({"title": "t", "issue_date": "2026-12-01", "national_col": "ک", "personnel_col": "",
+                             "lookup_mode": "either", "letter_mode": "column", "letter_number": "ستون"}, columns=["ک"])
+        self.assertFalse(f.is_valid())
+        self.assertIn("letter_number", f.errors)
+
+
+# ───────────────────────── مهر و نشان به‌عنوان بخش مستقل ─────────────────────────
+class StampTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.allow(self.author2)
+        self.m1 = self.make_stamp("مهر یک", user=self.author)
+        self.m2 = self.make_stamp("مهر دو", user=self.author2)
+        self.t1 = self.make_template(user=self.author)
+
+    def test_each_user_sees_only_own_stamps_and_admin_sees_all(self):
+        self.client.force_login(self.author)
+        ids = {m.pk for m in self.client.get(reverse("certs:stamps")).context["stamps"]}
+        self.assertEqual(ids, {self.m1.pk})
+        self.client.force_login(self.admin)
+        ids = {m.pk for m in self.client.get(reverse("certs:stamps")).context["stamps"]}
+        self.assertEqual(ids, {self.m1.pk, self.m2.pk})
+
+    def test_cannot_edit_or_delete_foreign_stamp_but_admin_can(self):
+        self.client.force_login(self.author)
+        self.assertEqual(self.client.get(reverse("certs:stamp_edit", args=[self.m2.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("certs:stamp_delete", args=[self.m2.pk])).status_code, 404)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("certs:stamp_edit", args=[self.m2.pk])).status_code, 200)
+        self.assertEqual(self.client.post(reverse("certs:stamp_delete", args=[self.m2.pk])).status_code, 302)
+        self.assertFalse(Stamp.objects.filter(pk=self.m2.pk).exists())
+
+    def test_create_stamp_via_form_is_owned_by_creator_and_needs_image(self):
+        self.client.force_login(self.author)
+        r = self.client.post(reverse("certs:stamp_new"), {"name": "بدون تصویر", "is_active": "on"})
+        self.assertEqual(r.status_code, 200)
+        f = SimpleUploadedFile("m.png", png_bytes((300, 300), "#ffffff"), content_type="image/png")
+        r = self.client.post(reverse("certs:stamp_new"), {"name": "آرم اداره", "is_active": "on", "remove_bg": "on", "image_file": f})
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["form"].errors)
+        m = Stamp.objects.get(name="آرم اداره")
+        self.assertEqual(m.created_by_id, self.author.pk)
+        self.assertTrue(m.image.name)
+
+    def test_stamp_tab_exists_and_signer_has_no_stamp_field(self):
+        self.client.force_login(self.author)
+        self.assertContains(self.client.get(reverse("certs:signers")), "مهر و نشان")
+        self.assertNotIn("stamp_file", self.client.get(reverse("certs:signer_new")).context["form"].fields)
+        self.assertFalse(hasattr(Signer, "stamp"))
+
+    def test_designer_offers_only_own_stamps(self):
+        self.client.force_login(self.author)
+        initial = self.client.get(reverse("certs:template_design", args=[self.t1.pk])).context["initial"]
+        self.assertEqual({m["id"] for m in initial["stamps"]}, {self.m1.pk})
+
+    def test_cannot_use_foreign_stamp_in_own_template(self):
+        self.client.force_login(self.author)
+        els = [{"id": "m1", "type": "stamp", "x": .5, "y": .8, "w": .2, "h": .15, "stamp": self.m2.pk}]
+        r = self.client.post(reverse("certs:template_save", args=[self.t1.pk]), json.dumps({"elements": els}), content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        els[0]["stamp"] = self.m1.pk
+        r = self.client.post(reverse("certs:template_save", args=[self.t1.pk]), json.dumps({"elements": els}), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.t1.refresh_from_db()
+        self.assertEqual(self.t1.stamp_ids, {self.m1.pk})
+        self.assertEqual(self.t1.signer_ids, set())
+
+    def test_stamp_renders_from_stamp_section(self):
+        from .fonts import make_resolver
+
+        els, err = design.clean_design([{"type": "stamp", "x": .5, "y": .5, "w": .3, "h": .4, "stamp": self.m1.pk}], family_names(), default_family(), None, {self.m1.pk})
+        self.assertIsNone(err)
+        bg = Image.new("RGB", (1200, 850), "white")
+        blank = rendering.render_certificate(bg, els, {}, make_resolver(), {}, "https://x.ir/v/")
+        with_stamp = rendering.render_certificate(bg, els, {}, make_resolver(), {}, "https://x.ir/v/", stamps=services.stamp_assets({self.m1.pk}))
+        self.assertNotEqual(blank.tobytes(), with_stamp.tobytes())
+
+    def test_inactive_or_deleted_stamp_blocks_activation(self):
+        tpl = self.make_template(user=self.author, stamp=self.m1)
+        pk = FlowTests.start(self, tpl=tpl)
+        FlowTests.ready(self, pk)
+        self.assertEqual(services.Job.load(pk, self.author).blockers(), [])
+        Stamp.objects.filter(pk=self.m1.pk).update(is_active=False)
+        self.assertTrue(any("مهر" in b for b in services.Job.load(pk, self.author).blockers()))
+        Stamp.objects.filter(pk=self.m1.pk).update(is_active=True)
+        self.m1.delete()
+        self.assertTrue(any("مهر" in b for b in services.Job.load(pk, self.author).blockers()))
+
+
+class StampMigrationTests(TransactionTestCase):
+    """مهر داخل امضاکننده باید به بخش «مهر و نشان» منتقل شود و طرح قالب‌های قبلی خراب نشود."""
+
+    migrate_from = [("certificates", "0005_stamp_serialcounter_letter_fields")]
+    migrate_to = [("certificates", "0007_remove_signer_stamp_and_serial_settings")]
+
+    def migrate(self, targets):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        ex = MigrationExecutor(connection)
+        ex.loader.build_graph()
+        ex.migrate(targets)
+        return ex.loader.project_state(targets).apps
+
+    def tearDown(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+
+        ex = MigrationExecutor(connection)
+        ex.loader.build_graph()
+        ex.migrate(ex.loader.graph.leaf_nodes())
+        super().tearDown()
+
+    def test_stamp_moves_out_of_signer_and_designs_are_rewritten(self):
+        old = self.migrate(self.migrate_from)
+        from django.contrib.auth import get_user_model
+
+        U = get_user_model()                      # جدول کاربر در دیتابیس به‌روز است؛ فقط اپ گواهی به عقب برگشته
+        Signer, Tpl, Proj, Cert, Part = (old.get_model("certificates", n) for n in ("Signer", "CertTemplate", "CertProject", "Certificate", "Participant"))
+        user = U.objects.create_user("mig1", password="x")
+        with_stamp = Signer.objects.create(name="دکتر الف", title="مدیر", signature="certificates/s1.png", stamp="certificates/stamp1.png", created_by_id=user.pk)
+        without = Signer.objects.create(name="دکتر ب", signature="certificates/s2.png", created_by_id=user.pk, is_active=False)
+        design = [
+            {"id": "a", "type": "signature", "signer": with_stamp.pk, "x": .5, "y": .5, "w": .2, "h": .2},
+            {"id": "b", "type": "stamp", "signer": with_stamp.pk, "x": .3, "y": .5, "w": .2, "h": .2},
+            {"id": "c", "type": "stamp", "signer": without.pk, "x": .1, "y": .5, "w": .2, "h": .2},
+            {"id": "d", "type": "text", "x": .5, "y": .1, "w": .2, "h": .2},
+        ]
+        tpl = Tpl.objects.create(title="قالب", design=design, width_px=100, height_px=100, created_by_id=user.pk)
+        proj = Proj.objects.create(title="پروژه", owner_id=user.pk, template=tpl, letter_mode="fixed", letter_number="556575")
+        part = Part.objects.create(project=proj, row_no=1, data={}, name="x", national_key="a", personnel_key="")
+        Cert.objects.create(project=proj, participant=part, serial="X-0001")
+
+        new = self.migrate(self.migrate_to)
+        Stamp, Tpl2, Cert2, Signer2 = (new.get_model("certificates", n) for n in ("Stamp", "CertTemplate", "Certificate", "Signer"))
+        stamps = list(Stamp.objects.all())
+        self.assertEqual(len(stamps), 1)                                       # فقط امضاکنندهٔ دارای مهر
+        st = stamps[0]
+        self.assertEqual((st.image.name, st.is_active, st.created_by_id), ("certificates/stamp1.png", True, user.pk))
+        self.assertIn("دکتر الف", st.name)
+        d = {e["id"]: e for e in Tpl2.objects.get(pk=tpl.pk).design}
+        self.assertEqual(d["b"]["stamp"], st.pk)                                # مهر قالب قدیمی همان تصویر قبلی
+        self.assertNotIn("signer", d["b"])
+        self.assertIsNone(d["c"]["stamp"])                                      # امضاکنندهٔ بی‌مهر → خالی (مثل قبل چیزی چاپ نمی‌شد)
+        self.assertEqual(d["a"]["signer"], with_stamp.pk)                       # عنصر امضا دست نخورد
+        self.assertEqual(Cert2.objects.get().letter, "556575")                  # شمارهٔ نامهٔ گواهی قبلی ثبت شد
+        self.assertFalse(hasattr(Signer2, "stamp") and "stamp" in [f.name for f in Signer2._meta.get_fields()])
+
+
+# ───────────────────────── شمارهٔ گواهی خودکار و شمارهٔ نامه (شماره/سریال) ─────────────────────────
+class AutoNumberTests(Base):
+    start = FlowTests.start
+    ready = FlowTests.ready
+
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.tpl = self.make_template(user=self.author)
+
+    def activate(self, **extra):
+        pk = self.start()
+        self.ready(pk, **extra)
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        proj = CertProject.objects.get(pk=pk)
+        self.assertEqual(proj.status, "active", services.Job.load(pk, self.author).blockers())
+        return proj
+
+    def letters(self, proj):
+        return list(proj.certificates.order_by("serial").values_list("letter", flat=True))
+
+    # --- خالص ---
+    def test_serial_prefix_comes_from_jalali_year(self):
+        import datetime
+
+        self.assertEqual(services.serial_prefix_for(datetime.date(2026, 12, 1)), "CERT-1405-")
+        self.assertEqual(services.serial_prefix_for(datetime.date(2025, 12, 1)), "CERT-1404-")
+        with override_settings(CERT_SERIAL_PREFIX="KH"):
+            self.assertEqual(services.serial_prefix_for(datetime.date(2026, 12, 1)), "KH-1405-")
+
+    def test_letter_text_and_serial_cleaning(self):
+        self.assertEqual(services.letter_text("556575"), "556575")
+        self.assertEqual(services.letter_text("556575", "21"), "556575/21")
+        self.assertEqual(services.letter_text(" 556575 ", ""), "556575")
+        self.assertEqual(services.clean_letter_serial("۲۱"), "21")
+        self.assertEqual(services.clean_letter_serial("٢١"), "21")
+        self.assertEqual(services.clean_letter_serial("2a"), "")
+        self.assertEqual(services.clean_letter_serial("1234567890"), "")
+
+    def test_allocate_serials_is_monotonic_and_starts_after_existing(self):
+        from django.db import transaction
+
+        proj = CertProject.objects.create(title="p", owner=self.author, template=self.tpl, columns=["نام"])
+        part = proj.participants.create(row_no=1, data={}, name="x", national_key="k", personnel_key="")
+        Certificate.objects.create(project=proj, participant=part, serial="CERT-1405-0007")   # قدیمیِ دستی
+        with transaction.atomic():
+            self.assertEqual(services.allocate_serials("CERT-1405-", 2), ["CERT-1405-0008", "CERT-1405-0009"])
+            self.assertEqual(services.allocate_serials("CERT-1405-", 1), ["CERT-1405-0010"])
+            self.assertEqual(services.allocate_serials("CERT-1406-", 1), ["CERT-1406-0001"])   # سال دیگر از اول
+        self.assertEqual(SerialCounter.objects.get(prefix="CERT-1405-").last, 10)
+
+    # --- فعال‌سازی ---
+    def test_number_only_prints_that_number_for_everyone(self):
+        proj = self.activate(letter_mode="fixed", letter_number="556575")
+        self.assertEqual(self.letters(proj), ["556575"] * 3)
+
+    def test_number_and_serial_without_increment(self):
+        proj = self.activate(letter_mode="fixed", letter_number="556575", letter_serial="21")
+        self.assertEqual(self.letters(proj), ["556575/21"] * 3)
+        self.assertFalse(proj.certificates.exclude(letter_seq=None).exists())
+
+    def test_serial_increments_in_order_when_ticked(self):
+        proj = self.activate(letter_mode="fixed", letter_number="556575", letter_serial="21", letter_serial_increment="on")
+        self.assertEqual(self.letters(proj), ["556575/21", "556575/22", "556575/23"])
+        self.assertEqual(list(proj.certificates.order_by("serial").values_list("letter_seq", flat=True)), [21, 22, 23])
+        # شمارهٔ ثبت‌شده هنگام ساخت PDF/تصویر هم همان است و با تغییر بعدی تنظیمات عوض نمی‌شود
+        CertProject.objects.filter(pk=proj.pk).update(letter_number="999")
+        job = services.Job.load(proj.pk, self.author)
+        row = services.row_for_participant(proj.participants.get(row_no=2), proj.certificates.get(participant__row_no=2))
+        self.assertEqual(services.letter_value(job, row), "556575/22")
+
+    def test_serial_keeps_leading_zeros_width(self):
+        proj = self.activate(letter_mode="fixed", letter_number="A", letter_serial="008", letter_serial_increment="on")
+        self.assertEqual(self.letters(proj), ["A/008", "A/009", "A/010"])
+
+    def test_reactivation_continues_serial_after_last_used(self):
+        rows = [*PEOPLE, ["نو", "نویسنده", 1004, "0013542419"]]
+        pk = self.start(rows=rows)
+        self.ready(pk, letter_mode="fixed", letter_number="77", letter_serial="21", letter_serial_increment="on")
+        services.Job.load(pk, self.author).set_skipped([4], True)    # نفر چهارم فعلاً کنار گذاشته شود
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        proj = CertProject.objects.get(pk=pk)
+        self.assertEqual(self.letters(proj), ["77/21", "77/22", "77/23"])
+        self.client.post(reverse("certs:project_status", args=[pk]), {"action": "deactivate"})
+        services.Job.load(pk, self.author).set_skipped([4], False)
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        proj.refresh_from_db()
+        self.assertEqual(self.letters(proj), ["77/21", "77/22", "77/23", "77/24"])
+
+    def test_column_and_serial_modes_are_saved_at_activation(self):
+        rows = [["نام", "نام خانوادگی", "کد پرسنلی", "کد ملی", "ش نامه"], ["علی", "ر", 1, "0499370899", "N-1"], ["مریم", "ا", 2, "0067749828", "N-2"]]
+        pk = self.start(rows=rows)
+        self.ready(pk, letter_mode="column", letter_number="ش نامه")
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        self.assertEqual(self.letters(CertProject.objects.get(pk=pk)), ["N-1", "N-2"])
+        proj2 = self.activate(letter_mode="serial")
+        self.assertEqual(self.letters(proj2), list(proj2.certificates.order_by("serial").values_list("serial", flat=True)))
+
+    def test_preview_shows_what_activation_will_store(self):
+        pk = self.start()
+        job = self.ready(pk, letter_mode="fixed", letter_number="5", letter_serial="3", letter_serial_increment="on")
+        rows = [r for r in job.rows() if r.included]
+        self.assertEqual([r.letter for r in rows], ["5/3", "5/4", "5/5"])
+        self.assertEqual([r.serial for r in rows], ["CERT-1405-0001", "CERT-1405-0002", "CERT-1405-0003"])
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        after = services.Job.load(pk, self.author)
+        self.assertEqual([(r.serial, r.letter) for r in after.rows() if r.included],
+                         [(r.serial, r.letter) for r in rows])
+
+    # --- فرم و صفحه ---
+    def test_publish_step_has_no_prefix_or_start_and_validates_serial(self):
+        pk = self.start()
+        r = self.client.get(reverse("certs:step", args=[pk, "publish"]), follow=True)
+        self.assertEqual(r.status_code, 200)
+        body = r.content.decode()
+        self.assertNotIn('name="serial_prefix"', body)
+        self.assertNotIn('name="serial_start"', body)
+        self.assertIn('name="letter_serial"', body)
+        self.assertIn('name="letter_serial_increment"', body)
+        r = self.client.post(reverse("certs:project_settings", args=[pk]), {"step": "publish", "title": "t", "issue_date": "2026-12-01",
+                                                                           "letter_mode": "fixed", "letter_number": "1", "letter_serial": "ab"})
+        proj = CertProject.objects.get(pk=pk)
+        self.assertEqual(proj.letter_serial, "")                     # سریال غیرعددی ذخیره نشد
+
+    def test_designer_saves_serial_and_increment_and_preview_uses_them(self):
+        self.client.force_login(self.author)
+        proj = CertProject.objects.create(title="پروژه", owner=self.author, template=self.tpl, columns=["نام", "شماره"])
+        data = {"elements": self.tpl.design, "project": proj.pk, "issue_date": "2026-12-01",
+                "letter": {"mode": "fixed", "value": "556575", "serial": "۲۱", "increment": True}}
+        r = self.client.post(reverse("certs:template_save", args=[self.tpl.pk]), json.dumps(data), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        proj.refresh_from_db()
+        self.assertEqual((proj.letter_number, proj.letter_serial, proj.letter_serial_increment), ("556575", "21", True))
+        data["letter"] = {"mode": "serial", "value": "", "serial": "9", "increment": True}      # در حالت دیگر سریال دست نمی‌خورد
+        self.client.post(reverse("certs:template_save", args=[self.tpl.pk]), json.dumps(data), content_type="application/json")
+        proj.refresh_from_db()
+        self.assertEqual((proj.letter_mode, proj.letter_serial, proj.letter_serial_increment), ("serial", "21", True))
+        data["letter"] = {"mode": "fixed", "value": "556575", "serial": "21", "increment": True}
+        r = self.client.post(reverse("certs:template_preview", args=[self.tpl.pk]), json.dumps(data), content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content[:200])

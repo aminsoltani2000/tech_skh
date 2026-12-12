@@ -3,7 +3,9 @@
 
 * «پروژه» (CertProject) و افراد آن (Participant) در دیتابیس دائمی‌اند. Job نمای محاسباتی روی یک پروژه است
   (تطبیق ستون، بررسی ردیف‌ها، شماره‌گذاری، موانع صدور).
-* هنگام فعال‌سازی برای هر فرد سالمِ پروژه یک «شناسنامهٔ گواهی» (Certificate: شماره + شناسهٔ تصادفی استعلام + وضعیت) ثبت می‌شود.
+* هنگام فعال‌سازی برای هر فرد سالمِ پروژه یک «شناسنامهٔ گواهی» (Certificate: شماره + شمارهٔ نامه + شناسهٔ تصادفی استعلام + وضعیت) ثبت می‌شود.
+* شمارهٔ گواهی کاملاً خودکار است: «پیشوند سال شمسی» (CERT-1405-) + عدد ترتیبی ۰۰۰۱، ۰۰۰۲، …؛ شمارنده فقط بالا می‌رود.
+* شمارهٔ نامه = «شماره» یا «شماره/سریال»؛ سریال می‌تواند برای هر گواهی یکی زیاد شود (۲۱، ۲۲، …) و هنگام فعال‌سازی ثبت می‌شود.
 * تصویر/PDF هر فرد هرگز ذخیره نمی‌شود؛ در لحظهٔ درخواست از روی اطلاعات و قالب ذخیره‌شده رندر می‌شود.
 * QR به /certificates/verify/<شناسهٔ تصادفی>/ می‌رود و وضعیت (معتبر/باطل) از دیتابیس خوانده می‌شود.
   لینک‌های امضاشدهٔ قدیمی (HMAC) برای گواهی‌های چاپ‌شدهٔ پیشین همچنان تأیید می‌شوند.
@@ -23,8 +25,8 @@ from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 
 from django.conf import settings
-from django.db import transaction
-from django.db.models import Q
+from django.db import IntegrityError, transaction
+from django.db.models import Max, Q
 from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
@@ -32,17 +34,18 @@ from PIL import Image
 from apps.core.jalali import gregorian_to_jalali
 
 from . import excel, rendering
-from .design import BUILTIN_VARIABLES, external_variables, norm_name
+from .design import BUILTIN_VARIABLES, external_variables, norm_name, to_ascii_digits
 from .fonts import make_resolver
-from .models import Certificate, CertProject, CertStatus, LookupMode, Participant, ProjectStatus, Signer
+from .models import (Certificate, CertProject, CertStatus, LetterMode, LookupMode, Participant, ProjectStatus, SerialCounter,
+                     Signer, Stamp)
 from .pdfwriter import PdfBuilder
 
 logger = logging.getLogger(__name__)
 
 PREVIEW_WIDTH = 1400
-B_SERIAL, B_DATE, B_TITLE = "شماره گواهی", "تاریخ صدور", "عنوان گواهی"
+B_SERIAL, B_DATE, B_TITLE, B_LETTER = "شماره گواهی", "تاریخ صدور", "عنوان گواهی", "شماره نامه"
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,40}$")
-SAMPLE_NAME, SAMPLE_SERIAL = "نام نمونه", "KH-1405-0001"
+SAMPLE_NAME = "نام نمونه"
 
 
 # ───────────────────────── تاریخ و شماره ─────────────────────────
@@ -55,6 +58,92 @@ def jalali_str(d) -> str:
 
 def format_serial(prefix: str, n: int) -> str:
     return f"{prefix}{n:04d}"
+
+
+# ───────────────────────── شمارهٔ گواهی (کاملاً خودکار) ─────────────────────────
+def serial_prefix_for(issue_date=None) -> str:
+    """پیشوند خودکار: «CERT-<سال شمسی تاریخ صدور>-». نام پایه با تنظیم CERT_SERIAL_PREFIX قابل‌تغییر است."""
+    base = "".join(ch for ch in str(getattr(settings, "CERT_SERIAL_PREFIX", "") or "CERT") if ch.isascii() and (ch.isalnum() or ch in "_")) or "CERT"
+    d = issue_date or timezone.localdate()
+    return f"{base}-{gregorian_to_jalali(d.year, d.month, d.day)[0]:04d}-"
+
+
+def sample_serial(issue_date=None) -> str:
+    return format_serial(serial_prefix_for(issue_date), 1)
+
+
+def _max_existing_serial(prefix: str) -> int:
+    top = 0
+    for sv in Certificate.objects.filter(serial__startswith=prefix).values_list("serial", flat=True):
+        tail = sv[len(prefix):]
+        if tail.isdigit():
+            top = max(top, int(tail))
+    return top
+
+
+def peek_last_serial(prefix: str) -> int:
+    """آخرین عدد مصرف‌شدهٔ این پیشوند (بدون تغییر چیزی؛ برای پیش‌نمایش)."""
+    c = SerialCounter.objects.filter(prefix=prefix).first()
+    return c.last if c else _max_existing_serial(prefix)
+
+
+def preview_serials(project, count: int) -> list:
+    """شماره‌هایی که اگر همین حالا فعال شود به افراد بدون گواهی می‌رسد (نهایی‌شان هنگام فعال‌سازی ثبت می‌شود)."""
+    if count <= 0:
+        return []
+    prefix = serial_prefix_for(project.issue_date)
+    last = peek_last_serial(prefix)
+    return [format_serial(prefix, last + 1 + i) for i in range(count)]
+
+
+def allocate_serials(prefix: str, count: int) -> list:
+    """
+    `count` شمارهٔ پشت‌سرهم و یکتا می‌گیرد و در شمارنده ثبت می‌کند. باید داخل transaction.atomic صدا زده شود
+    (قفل ردیف شمارنده تا پایان تراکنش می‌ماند و دو فعال‌سازی هم‌زمان شمارهٔ یکسان نمی‌گیرند).
+    """
+    if count <= 0:
+        return []
+    counter, _ = SerialCounter.objects.select_for_update().get_or_create(
+        prefix=prefix, defaults={"last": _max_existing_serial(prefix)})
+    first = counter.last + 1
+    counter.last += count
+    counter.save(update_fields=["last"])
+    return [format_serial(prefix, first + i) for i in range(count)]
+
+
+# ───────────────────────── شمارهٔ نامه: «شماره» یا «شماره/سریال» ─────────────────────────
+LETTER_SERIAL_MAX_DIGITS = 9
+
+
+def clean_letter_serial(raw) -> str:
+    """سریال نامه: فقط رقم (فارسی/عربی هم پذیرفته و انگلیسی می‌شود). نامعتبر → ''."""
+    v = to_ascii_digits(str(raw or "")).strip()
+    return v if v.isdigit() and len(v) <= LETTER_SERIAL_MAX_DIGITS else ""
+
+
+def letter_text(number, serial="") -> str:
+    """«شماره» تنها، یا «شماره/سریال» اگر سریال هم داده شده باشد؛ اگر فقط سریال باشد همان."""
+    parts = [p for p in (" ".join(str(number or "").split()), str(serial or "").strip()) if p]
+    return "/".join(parts)
+
+
+def fixed_letters(project, count: int) -> list:
+    """
+    شمارهٔ نامهٔ `count` گواهی بعدیِ حالت «شماره و سریال»: [(متن, سریال‌عددی|None)].
+    * فقط شماره: همه همان شماره.      * شماره + سریال: همه «شماره/سریال».
+    * با تیک افزایش: ۲۱، ۲۲، … و پس از فعال‌سازی دوباره، ادامه از بزرگ‌ترین سریال ثبت‌شده (هرگز تکرار/عقب‌گرد).
+    """
+    number, serial = project.letter_number, project.letter_serial or ""
+    if not serial:
+        return [(letter_text(number), None)] * count
+    if not project.letter_serial_increment:
+        return [(letter_text(number, serial), None)] * count
+    first = int(serial)
+    if project.pk:
+        last = project.certificates.exclude(letter_seq=None).aggregate(m=Max("letter_seq"))["m"]
+        if last is not None:
+            first = max(first, last + 1)
+    return [(letter_text(number, str(first + i).zfill(len(serial))), first + i) for i in range(count)]
 
 
 # ───────────────────────── لینک استعلامِ امضاشده (بدون دیتابیس) ─────────────────────────
@@ -170,10 +259,14 @@ def signer_assets(ids) -> dict:
     for s in Signer.objects.filter(pk__in=[i for i in ids if i]):
         assets[s.pk] = {
             "signature": _load_image(s.signature, _SIG_CACHE, 16) if s.signature else None,
-            "stamp": _load_image(s.stamp, _SIG_CACHE, 16) if s.stamp else None,
             "name": s.name, "title": s.title,
         }
     return assets
+
+
+def stamp_assets(ids) -> dict:
+    """{شناسهٔ مهر: تصویر PIL} برای رندر (مهر و نشان‌ها از امضاکننده‌ها جدا هستند)."""
+    return {st.pk: _load_image(st.image, _SIG_CACHE, 16) for st in Stamp.objects.filter(pk__in=[i for i in ids if i]) if st.image}
 
 
 # ───────────────────────── ردیف‌ها و «کار» (نمای محاسباتی روی پروژه) ─────────────────────────
@@ -189,6 +282,8 @@ class Row:
     has_error: bool = False
     skipped: bool = False
     serial: str = ""
+    letter: str = ""                         # شمارهٔ نامهٔ ثبت‌شده (گواهی صادرشده) یا نمونهٔ حالت «شماره و سریال»
+    letter_seq: int | None = None
     verify_id: str = ""                      # شناسهٔ استعلام (فقط پس از صدور)
     cert_status: str = ""                    # "" | valid | revoked
     national: str = ""
@@ -277,9 +372,11 @@ class Job:
     columns = property(lambda self: self.project.columns or [])
     sheet = property(lambda self: self.project.sheet)
     name_pattern = property(lambda self: self.project.name_pattern)
-    serial_prefix = property(lambda self: self.project.serial_prefix)
-    serial_start = property(lambda self: int(self.project.serial_start or 1))
     issue_date = property(lambda self: self.project.issue_date)
+    letter_mode = property(lambda self: self.project.letter_mode)
+    letter_number = property(lambda self: self.project.letter_number)
+    letter_serial = property(lambda self: self.project.letter_serial)
+    letter_serial_increment = property(lambda self: self.project.letter_serial_increment)
     status = property(lambda self: self.project.status)
 
     @property
@@ -388,13 +485,14 @@ class Job:
         has_nat_col = bool(_all_cols(self.columns, project.national_col))
         has_per_col = bool(_all_cols(self.columns, project.personnel_col))
         mode = project.lookup_mode
-        out, serial_n = [], self.serial_start
+        out = []
         for part in parts:
             cert = getattr(part, "certificate", None) if hasattr(part, "certificate") else None
             row = Row(n=part.row_no, data=part.data, name=part.name, skipped=part.skipped,
                       national=part.national_key, personnel=part.personnel_key)
             if cert is not None:
                 row.verify_id, row.cert_status, row.serial = cert.verify_id, cert.status, cert.serial
+                row.letter, row.letter_seq = cert.letter, cert.letter_seq
             probs = row.problems
             if not part.skipped:
                 if (has_nat_col or has_per_col) and not part.national_key and not part.personnel_key:
@@ -421,10 +519,14 @@ class Job:
                     if mode == "personnel" and not part.personnel_key:
                         probs.append({"l": "warn", "m": "شمارهٔ پرسنلی ندارد؛ با روش دریافتِ «فقط پرسنلی» نمی‌تواند گواهی بگیرد."})
             row.has_error = any(p["l"] == "error" for p in probs)
-            if row.included and not row.serial:
-                row.serial = format_serial(self.serial_prefix, serial_n)
-                serial_n += 1
             out.append(row)
+        # شمارهٔ گواهی و شمارهٔ نامهٔ افرادِ هنوز بدون گواهی: نمونهٔ همان چیزی که هنگام فعال‌سازی ثبت می‌شود
+        todo = [r for r in out if r.included and not r.serial]
+        for r, sv in zip(todo, preview_serials(project, len(todo))):
+            r.serial = sv
+        if project.letter_mode == LetterMode.FIXED:
+            for r, (text, seq) in zip([r for r in out if r.included and not r.issued], fixed_letters(project, len(todo))):
+                r.letter, r.letter_seq = text, seq
         self._rows = out
         return out
 
@@ -465,6 +567,9 @@ class Job:
             ids = tpl.signer_ids
             if ids and Signer.objects.filter(pk__in=ids, is_active=True).count() != len(ids):
                 tp.append("یکی از امضاکننده‌های قالب غیرفعال یا حذف شده است.")
+            mids = tpl.stamp_ids
+            if mids and Stamp.objects.filter(pk__in=mids, is_active=True).count() != len(mids):
+                tp.append("یکی از مهر و نشان‌های قالب غیرفعال یا حذف شده است.")
         if not self.issue_date:
             issue.append("تاریخ صدور را مشخص کنید.")
         return {"data": data, "template": tp, "issue": issue}
@@ -524,7 +629,10 @@ class ActivationError(Exception):
 
 def activate(job: Job):
     """
-    برای هر فردِ سالمِ بدون گواهی یک Certificate (شمارهٔ یکتا + شناسهٔ تصادفی) می‌سازد و پروژه را فعال می‌کند.
+    برای هر فردِ سالمِ بدون گواهی یک Certificate می‌سازد و پروژه را فعال می‌کند:
+      * شمارهٔ گواهی: خودکار از شمارندهٔ یکتا (CERT-<سال شمسی>-0001، …)
+      * شمارهٔ نامه: طبق تنظیم پروژه (شماره/سریال، ستون اکسل یا همان شمارهٔ گواهی) و ثبت‌شده؛ بعداً عوض نمی‌شود
+      * شناسهٔ تصادفی استعلام (QR)
     خطا: ActivationError با پیام فارسی.
     """
     project = job.project
@@ -532,25 +640,27 @@ def activate(job: Job):
     if problems:
         raise ActivationError(" ".join(problems))
     todo = [r for r in job.included_rows() if not r.issued]
-    existing = set(project.certificates.values_list("serial", flat=True))
-    serials, n = [], job.serial_start
-    for _ in todo:
-        while format_serial(job.serial_prefix, n) in existing:
-            n += 1
-        serials.append(format_serial(job.serial_prefix, n))
-        n += 1
-    clash = list(Certificate.objects.filter(serial__in=serials).exclude(project=project).values_list("serial", flat=True)[:5])
-    if clash:
-        raise ActivationError("این شماره‌ها قبلاً در پروژهٔ دیگری استفاده شده‌اند: " + "، ".join(clash)
-                              + " — پیشوند یا شروع شماره‌گذاری را تغییر دهید.")
     parts = {p.row_no: p for p in job.participants()}
-    with transaction.atomic():
-        Certificate.objects.bulk_create([
-            Certificate(project=project, participant=parts[r.n], serial=s) for r, s in zip(todo, serials)
-        ])
-        project.status = ProjectStatus.ACTIVE
-        project.activated_at = project.activated_at or timezone.now()
-        project.save(update_fields=["status", "activated_at", "updated_at"])
+    prefix = serial_prefix_for(project.issue_date)
+    try:
+        with transaction.atomic():
+            serials = allocate_serials(prefix, len(todo))
+            if project.letter_mode == LetterMode.FIXED:
+                letters = fixed_letters(project, len(todo))
+            elif project.letter_mode == LetterMode.COLUMN:
+                col = project.letter_number
+                letters = [(str(r.data.get(col, "")).strip()[:80], None) for r in todo]
+            else:
+                letters = [(sv, None) for sv in serials]
+            Certificate.objects.bulk_create([
+                Certificate(project=project, participant=parts[r.n], serial=sv, letter=lt[:80], letter_seq=seq)
+                for r, sv, (lt, seq) in zip(todo, serials, letters)
+            ])
+            project.status = ProjectStatus.ACTIVE
+            project.activated_at = project.activated_at or timezone.now()
+            project.save(update_fields=["status", "activated_at", "updated_at"])
+    except IntegrityError:
+        raise ActivationError("ثبت شمارهٔ گواهی با تداخل روبه‌رو شد؛ لطفاً یک‌بار دیگر فعال‌سازی را بزنید.") from None
     job._reset()
     return len(todo)
 
@@ -564,9 +674,25 @@ def set_certificate_status(cert: Certificate, user, revoke: bool, reason: str = 
 
 
 # ───────────────────────── رندر ─────────────────────────
+def letter_value(job: Job, row: Row | None) -> str:
+    """
+    شمارهٔ نامهٔ یک ردیف. گواهی صادرشده: مقدار ثبت‌شده در همان لحظهٔ صدور. وگرنه بر اساس روش پروژه:
+    «شماره/سریال» (حالت دستی)، از ستون اکسل، یا همان شمارهٔ گواهی.
+    """
+    if row is not None and row.letter:
+        return row.letter
+    mode = job.letter_mode
+    if mode == "column":
+        col = job.letter_number
+        return str(row.data.get(col, "")).strip() if row is not None and col else ""
+    if mode == "serial":
+        return row.serial if row and row.serial else sample_serial(getattr(job, "issue_date", None))
+    return letter_text(job.letter_number, getattr(job, "letter_serial", ""))
+
+
 def row_builtin_values(job: Job, row: Row | None) -> dict:
-    return {B_SERIAL: (row.serial if row and row.serial else SAMPLE_SERIAL), B_DATE: jalali_str(job.issue_date),
-            B_TITLE: job.title}
+    return {B_SERIAL: (row.serial if row and row.serial else sample_serial(job.issue_date)), B_DATE: jalali_str(job.issue_date),
+            B_TITLE: job.title, B_LETTER: letter_value(job, row)}
 
 
 def token_for(job: Job, row: Row | None) -> str:
@@ -581,12 +707,13 @@ def render_row(job: Job, row: Row, request=None, max_width=None) -> Image.Image:
     values.update(row_builtin_values(job, row))
     return rendering.render_certificate(
         bg, tpl.design or [], values, make_resolver(), signer_assets(tpl.signer_ids),
-        verify_url(token_for(job, row), request), max_width=max_width,
+        verify_url(token_for(job, row), request), max_width=max_width, stamps=stamp_assets(tpl.stamp_ids),
     )
 
 
 def row_for_participant(part: Participant, cert: Certificate | None) -> Row:
     return Row(n=part.row_no, data=part.data, name=part.name, serial=cert.serial if cert else "",
+               letter=cert.letter if cert else "", letter_seq=cert.letter_seq if cert else None,
                verify_id=cert.verify_id if cert else "", cert_status=cert.status if cert else "")
 
 

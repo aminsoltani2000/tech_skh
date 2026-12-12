@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}{{ job.title }}{% endblock %}
-{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=1">{% endblock %}
+{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8">{% endblock %}
 {% block content %}
 <div class="page-head">
   <div><p class="crumbs"><a href="{% url 'certs:home' %}">گواهی و تقدیرنامه</a> ‹ ساخت</p><h1>{{ job.title }}</h1>

@@ -1,0 +1,13 @@
+{% extends "dashboard/base.html" %}
+{% load static %}
+{% block title %}{% if is_new %}مهر یا نشان جدید{% else %}ویرایش مهر و نشان{% endif %}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><script src="{% static 'js/cert-ui.js' %}?v=2" defer></script>{% endblock %}
+{% block content %}
+<div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:stamps' %}">مهر و نشان</a></p><h1>{% if is_new %}مهر یا نشان جدید{% else %}ویرایش «{{ obj.name }}»{% endif %}</h1></div></div>
+<form method="post" enctype="multipart/form-data" class="panel narrow" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
+  {% if obj and obj.image %}<p>تصویر فعلی: <img class="cert-sig" src="{{ obj.image.url }}" alt="تصویر فعلی"></p>{% endif %}
+  {% for f in form %}{% include "dashboard/_field.html" %}{% endfor %}
+  <div class="form-actions"><button class="btn" type="submit">ذخیره</button><a class="btn btn--ghost" href="{{ back }}">انصراف</a></div>
+</form>
+{% endblock %}

@@ -111,9 +111,29 @@
     if (inp.form) inp.form.addEventListener('reset', function () { setTimeout(sync, 0); });
     sync();
   }
+  /* ───── تنظیمات صدور: «سریال» و تیک افزایش فقط در روش «شماره و سریال» دیده می‌شوند ───── */
+  function initLetterFields() {
+    var mode = document.querySelector('select[name=letter_mode]'); if (!mode) return;
+    function box(name) { return document.querySelector('[data-field="' + name + '"]'); }
+    function sync() {
+      var v = mode.value || 'fixed';
+      [['letter_number', v !== 'serial'], ['letter_serial', v === 'fixed'], ['letter_serial_increment', v === 'fixed']].forEach(function (p) {
+        var b = box(p[0]); if (b) b.hidden = !p[1];
+      });
+      var num = box('letter_number'), lab = num && num.querySelector('label');
+      if (lab) lab.firstChild.textContent = v === 'column' ? 'نام ستون اکسل' : 'شماره';
+    }
+    var serial = document.querySelector('input[name=letter_serial]'), inc = document.querySelector('input[name=letter_serial_increment]');
+    if (serial && inc) {
+      function syncInc() { inc.disabled = !serial.value.trim(); }
+      serial.addEventListener('input', syncInc); syncInc();
+    }
+    mode.addEventListener('change', sync); sync();
+  }
   function init() {
     Array.prototype.forEach.call(document.querySelectorAll('.content input[type=file]'), enhance);
     watchDesigner();
+    initLetterFields();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();

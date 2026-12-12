@@ -320,15 +320,17 @@ def _draw_signature(img, draw, W, H, el, signer, resolve_font):
 
 # ───────────────────────── ورودی اصلی ─────────────────────────
 def render_certificate(background: Image.Image, elements, values: dict, resolve_font, signers=None,
-                       verify_url: str = "", max_width=None) -> Image.Image:
+                       verify_url: str = "", max_width=None, stamps=None) -> Image.Image:
     """
     پس‌زمینه + عناصر → تصویر نهایی (RGB).
       values  : {نام متغیر: مقدار}
-      signers : {شناسه: {'signature': PIL|None, 'stamp': PIL|None, 'name': str, 'title': str}}
+      signers : {شناسه: {'signature': PIL|None, 'name': str, 'title': str}}
+      stamps  : {شناسهٔ مهر: PIL|None}  (مهر و نشان‌ها از امضاکننده‌ها جدا هستند)
       verify_url : نشانی داخل QR (اگر خالی باشد QR کشیده نمی‌شود)
       max_width فقط برای پیش‌نمایش سریع است.
     """
     signers = signers or {}
+    stamps = stamps or {}
     img = ImageOps.exif_transpose(background).convert("RGB")
     if max_width and img.width > max_width:
         ratio = max_width / img.width
@@ -343,9 +345,9 @@ def render_certificate(background: Image.Image, elements, values: dict, resolve_
         elif t == "signature":
             _draw_signature(img, draw, W, H, el, signers.get(el.get("signer")), resolve_font)
         elif t == "stamp":
-            s = signers.get(el.get("signer"))
-            if s and s.get("stamp") is not None:
-                _paste_contain(img, s["stamp"], el["x"] * W, el["y"] * H, el["w"] * W, el["h"] * H)
+            pic = stamps.get(el.get("stamp"))
+            if pic is not None:
+                _paste_contain(img, pic, el["x"] * W, el["y"] * H, el["w"] * W, el["h"] * H)
         elif t == "qr" and verify_url:
             side = int(min(el["w"] * W, el["h"] * H))
             if side >= 21:

@@ -1,42 +1,38 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}طراحی «{{ tpl.title }}»{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=6"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/jalali-picker.css' %}"><script src="{% static 'js/cert-ui.js' %}?v=2" defer></script><script src="{% static 'js/jalali-core.js' %}" defer></script><script src="{% static 'js/jalali-picker.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs">{% if job %}<a href="{% url 'certs:step' job.pk 'template' %}">پروژهٔ «{{ job.title }}» ‹ قالب و امضا</a>{% else %}<a href="{% url 'certs:templates' %}">قالب‌ها</a>{% endif %}</p><h1>طراحی «{{ tpl.title }}»</h1></div>
   <div class="page-head__actions">{% if job %}<a class="btn btn--sm" href="{% url 'certs:step' job.pk 'template' %}">پایان طراحی و بازگشت به مراحل پروژه ‹</a>{% endif %}</div></div>
 {% if not editable %}<div class="alert alert--warning"><span>این قالب را شخص دیگری ساخته؛ فقط می‌توانید ببینید. برای ویرایش، از صفحهٔ قالب‌ها «کپی» بگیرید.</span></div>{% endif %}
-{% if no_signers and editable %}<div class="alert"><span>امضاکننده‌ای ثبت نشده است. اگر گواهی امضا یا مهر دارد، <a href="{% url 'certs:signer_new' %}{% if job %}?next={{ request.get_full_path|urlencode }}{% endif %}">اول یک امضاکننده بسازید</a> و برگردید.</span></div>{% endif %}
+{% if no_signers and editable %}<div class="alert"><span>امضاکننده‌ای ثبت نشده است. اگر گواهی امضا دارد، <a href="{% url 'certs:signer_new' %}{% if job %}?next={{ request.get_full_path|urlencode }}{% endif %}">اول یک امضاکننده بسازید</a> و برگردید. مهر و آرم هم از تب «<a href="{% url 'certs:stamp_new' %}{% if job %}?next={{ request.get_full_path|urlencode }}{% endif %}">مهر و نشان</a>» ساخته می‌شود.</span></div>{% endif %}
 {% if no_fonts %}<div class="alert alert--error"><span>هیچ فونتی در <code>static/fonts/certs</code> پیدا نشد؛ متن فارسی رندر نمی‌شود.</span></div>{% endif %}
 {% csrf_token %}
 
 <div class="cd">
   <div class="cd-bar" role="toolbar" aria-label="ابزار طراح">
     {% if editable %}
-    <div class="cd-bar__grp"><b>افزودن:</b>
-      <button type="button" class="btn btn--ghost btn--sm" data-add="text">متن تک‌خطی</button>
-      <button type="button" class="btn btn--ghost btn--sm" data-add="paragraph">متن چندخطی</button>
-      <button type="button" class="btn btn--ghost btn--sm" data-add="signature">امضا</button>
-      <button type="button" class="btn btn--ghost btn--sm" data-add="stamp">مهر</button>
-      <button type="button" class="btn btn--ghost btn--sm" data-add="qr">QR استعلام</button></div>
     <div class="cd-bar__grp">
       <button type="button" id="cd-undo" class="btn btn--ghost btn--sm" title="برگردان (Ctrl+Z)">↶</button>
-      <button type="button" id="cd-redo" class="btn btn--ghost btn--sm" title="ازنو (Ctrl+Y)">↷</button>
-      <button type="button" id="cd-save" class="btn btn--sm"><svg class="ico"><use href="#d-save"/></svg>ذخیره</button></div>
+      <button type="button" id="cd-redo" class="btn btn--ghost btn--sm" title="ازنو (Ctrl+Y)">↷</button></div>
     {% endif %}
     <div class="cd-bar__grp">
       <button type="button" id="cd-preview" class="btn btn--ghost btn--sm"><svg class="ico"><use href="#d-eye"/></svg>پیش‌نمایش واقعی</button>
       <label class="cd-check"><input type="checkbox" id="cd-live-toggle"><span>نمایش زندهٔ نتیجهٔ واقعی</span></label>
+      <label class="cd-check" title="هنگام کشیدن، مرکز عنصر به وسط صفحه و مرکز عنصرهای دیگر می‌چسبد (با نگه‌داشتن Alt موقتاً خاموش می‌شود)"><input type="checkbox" id="cd-snap" checked><span>چسبیدن به راهنما</span></label>
       <span id="cd-status" class="cd-status" role="status" aria-live="polite"></span></div>
+    {% if editable %}<div class="cd-bar__grp cd-bar__save"><button type="button" id="cd-save" class="btn btn--sm btn--save"><svg class="ico"><use href="#d-save"/></svg>ذخیره</button></div>{% endif %}
   </div>
 
   <div class="cd-main">
     <aside class="cd-side panel">
+      <nav class="cd-steps" id="cd-steps" aria-label="مراحل طراحی">
+        <button type="button" class="cd-step" data-step="1"><b>۱</b><span>متن‌ها و متغیرها</span></button>
+        <button type="button" class="cd-step" data-step="2"><b>۲</b><span>امضا، مهر و QR</span></button>
+      </nav>
+      <div id="cd-side-body"></div>
       <h3>لایه‌ها</h3><div id="cd-layers" class="cd-layers"></div>
-      <h3>متغیرها</h3>
-      <p class="muted">روی یک متغیر بزنید تا در متن انتخاب‌شده درج شود.</p>
-      <div id="cd-vars"></div>
-      {% if editable %}<div class="cd-newvar"><input id="cd-newvar" maxlength="60" placeholder="نام متغیر دلخواه، مثل کد پرسنلی" aria-label="نام متغیر دلخواه"><button type="button" id="cd-addvar" class="btn btn--ghost btn--sm">افزودن</button></div>{% endif %}
     </aside>
 
     <div class="cd-stagewrap">
@@ -47,14 +43,17 @@
       <p class="muted">برای جابه‌جایی بکشید؛ از گوشه‌ها اندازه را عوض کنید؛ با کلیدهای جهت‌دار ریز‌حرکت کنید (Shift = بزرگ‌تر). متن روی صفحه تقریبی است؛ نتیجهٔ دقیق را با «پیش‌نمایش واقعی» ببینید.</p>
     </div>
 
-    <aside class="cd-propsbox panel"><div id="cd-props" class="cd-props"></div></aside>
+    <aside class="cd-propsbox panel"><div id="cd-props" class="cd-props"></div><div id="cd-foot" class="cd-foot"></div></aside>
   </div>
 </div>
 
 {% if tpl_locked %}<div class="alert alert--warning"><span>این قالب در یک پروژهٔ فعال استفاده می‌شود و قفل است تا گواهی‌های صادرشده تغییر نکنند. برای تغییر، از قالب <b>کپی</b> بگیرید یا پروژه را غیرفعال کنید.</span></div>{% endif %}
 
+<div id="sg-modal" class="sg-modal" hidden role="dialog" aria-modal="true" aria-labelledby="sg-title">
+  <div class="sg-modal__box"><div class="sg-modal__head"><h3 id="sg-title">انتخاب امضاکننده</h3><button type="button" class="btn btn--ghost btn--sm" id="sg-close">بستن</button></div>
+    <div id="sg-list" class="sg-list"></div></div></div>
 <div id="cd-modal" class="cd-modal" hidden><img id="cd-modal-img" alt="پیش‌نمایش واقعی گواهی"><small>برای بستن کلیک کنید</small></div>
 {{ initial|json_script:"designer-data" }}
 <script src="{% static 'js/cert-rich.js' %}?v=1"></script>
-<script src="{% static 'js/cert-designer.js' %}?v=1"></script>
+<script src="{% static 'js/cert-designer.js' %}?v=3"></script>
 {% endblock %}

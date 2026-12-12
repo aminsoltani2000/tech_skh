@@ -26,8 +26,8 @@ li.cert-p{padding:6px 10px;background:#fff7e6;border-inline-start:3px solid #e0a
 .cd-bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;background:var(--surface,#fff);border:1px solid var(--line,#dde4ea);padding:8px 12px;margin-bottom:12px;position:sticky;top:0;z-index:20}
 .cd-bar__grp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .cd-status{font-size:.85rem;color:var(--ink-3,#667)}.cd-status--ok{color:#1b7a3a}.cd-status--err{color:#b3261e}
-.cd-main{display:grid;grid-template-columns:230px minmax(0,1fr) 340px;gap:14px;align-items:start}
-@media (max-width:1250px){.cd-main{grid-template-columns:minmax(0,1fr) 330px}.cd-side{grid-column:1/-1;order:3}}
+.cd-main{display:grid;grid-template-columns:250px minmax(0,1fr) 340px;gap:14px;align-items:start}
+@media (max-width:1250px){.cd-main{grid-template-columns:minmax(0,1fr) 330px}.cd-side{grid-column:1/-1;order:-1}}
 @media (max-width:860px){.cd-main{grid-template-columns:1fr}.cd-propsbox{order:2}}
 .cd-side h3,.cd-propsbox h3{margin:.2em 0 .5em;font-size:1rem}.cd-side h4{margin:.8em 0 .3em;font-size:.85rem;color:var(--ink-3,#667)}
 .cd-layers{display:grid;gap:4px;margin-bottom:10px}
@@ -336,3 +336,49 @@ a.wz__link:hover .wz__num{transform:scale(1.08)}
   .wz .wz__item--current .wz__num::after{animation:none!important}
   .wz .wz__list::after,.wz .wz__num{transition:none}
 }
+
+
+/* ───── v7: طراح دو مرحله‌ای ───── */
+.btn--save,.cd-bar .btn--save{background:linear-gradient(135deg,#3fbf80,#1f8f5f);color:#fff;border-color:#1f8f5f}
+.btn--save:hover{filter:brightness(1.06)}
+.cd-bar__save{margin-inline-start:auto}
+.cd-steps{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:12px}
+.cd-step{display:flex;align-items:center;gap:6px;border:1px solid var(--line,#dde4ea);background:#fff;padding:7px 8px;font:inherit;font-size:.82rem;cursor:pointer;text-align:start}
+.cd-step b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#e6ebf0;font-size:.8rem;flex:none}
+.cd-step.is-on{border-color:#1f8f5f;background:#eefaf3;font-weight:700}.cd-step.is-on b{background:#1f8f5f;color:#fff}
+.cd-addgrid{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.cd-excel,.cd-drawer{border:1px solid var(--line,#dde4ea);background:#fff;margin:8px 0;padding:0}
+.cd-excel>summary,.cd-drawer>summary{cursor:pointer;padding:8px 10px;font-weight:700;font-size:.9rem}
+.cd-excel.is-hot{border-color:#1f8f5f;background:#f3fbf6;box-shadow:0 0 0 2px rgba(31,143,95,.15)}
+.cd-excel>.muted,.cd-excel>.cd-chips{margin:0 10px 10px}
+.cd-drawer__body{padding:4px 10px 12px;display:grid;gap:8px}
+.cd-drawer__field input,.cd-drawer__field select,.cd-drawer__body input[type=text]{width:100%}
+.cd-foot{display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#dde4ea)}
+.cd-pick{width:100%;justify-content:flex-start}
+.cd-el.is-dim{opacity:.28;pointer-events:none;filter:grayscale(.6)}
+.sg-modal{position:fixed;inset:0;background:rgba(10,20,30,.6);z-index:110;display:flex;align-items:center;justify-content:center;padding:16px}
+.sg-modal[hidden]{display:none}
+.sg-modal__box{background:#fff;max-width:640px;width:100%;max-height:86vh;overflow:auto;padding:16px;box-shadow:0 8px 40px rgba(0,0,0,.4)}
+.sg-modal__head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.sg-modal__head h3{margin:0}
+.sg-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.sg-card{display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px;border:1px solid var(--line,#dde4ea);background:#fff;font:inherit;cursor:pointer}
+.sg-card:hover:not(:disabled),.sg-card:focus-visible{border-color:#1f8f5f;background:#eefaf3}
+.sg-card img{max-width:100%;max-height:70px;background:repeating-conic-gradient(#f0f0f0 0 25%,#fff 0 50%) 0 0/12px 12px}
+.sg-card.is-off{opacity:.5;cursor:not-allowed}.sg-card small{color:#667}
+@media (max-width:860px){
+  .cd-main{grid-template-columns:1fr}.cd-side{order:1}.cd-stagewrap{order:2}.cd-propsbox{order:3;position:static;max-height:none}
+  .sg-modal{padding:0;align-items:stretch}.sg-modal__box{max-width:none;max-height:none;height:100%}
+  .cd-drawer__body,.cd-excel{position:static}
+}
+
+/* ───── v8: مهر و نشان، شمارهٔ نامه (شماره/سریال) و خط‌های راهنمای طراح ───── */
+.fld[hidden]{display:none!important}
+.cd-guide{position:absolute;pointer-events:none;background:#e0457b;z-index:30;opacity:.9}
+.cd-guide--v{top:0;bottom:0;width:1px;margin-inline-start:-.5px}
+.cd-guide--h{left:0;right:0;height:1px;margin-top:-.5px}
+.cd-letter2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cd-letter2 label{display:grid;gap:3px;font-size:.82rem}
+.cd-letter2 input{width:100%}
+.cd-alignrow{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.cd-preview-note{margin:2px 0 0;font-size:.8rem;color:#2a6b4c;background:#eefaf3;border:1px solid #cfe9db;padding:5px 8px}
+.cd-preview-note b{direction:ltr;unicode-bidi:isolate}

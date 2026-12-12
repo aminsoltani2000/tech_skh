@@ -6,7 +6,7 @@
 
     text       متن؛ می‌تواند متغیر داشته باشد: «از جناب‌آقای {نام} {نام خانوادگی} تقدیر می‌شود»
     signature  تصویر امضای یکی از «امضاکننده»های ذخیره‌شده (اختیاری: زیرش نام و سمت)
-    stamp      تصویر مهر همان امضاکننده
+    stamp      تصویر یکی از «مهر و نشان»های ذخیره‌شده (مستقل از امضاکننده؛ کلید stamp = شناسهٔ مهر)
     qr         QR کد استعلام (به صفحهٔ اعتبارسنجی سایت می‌رود)
 
 متغیر = هر چیزِ داخل { }. اگر نامش یکی از «متغیرهای آماده» باشد از سیستم پر می‌شود
@@ -34,10 +34,11 @@ VAR_RE = re.compile(r"\{([^{}\n]{1,60})\}")
 
 # متغیرهای آماده (نام ← توضیح). این نام‌ها از ستون‌های اکسل برتری دارند.
 BUILTIN_VARIABLES = {
-    "شماره گواهی": "شمارهٔ یکتای گواهی (پیشوند + عدد ترتیبی)",
+    "شماره گواهی": "شمارهٔ یکتای گواهی؛ خودکار (پیشوند سال شمسی + عدد ترتیبی)",
     "تاریخ صدور": "تاریخ شمسی صدور که در صفحهٔ دسته انتخاب می‌شود",
     "کد استعلام": "کد کوتاه برای استعلام صحت گواهی در سایت",
     "عنوان گواهی": "عنوان دسته (مثلاً «دورهٔ آموزشی هوش مصنوعی»)",
+    "شماره نامه": "شمارهٔ نامهٔ ابلاغ/مجوز: «شماره» یا «شماره/سریال» (با افزایش خودکار سریال، یا از ستون اکسل)",
 }
 
 _ZW = dict.fromkeys(map(ord, "\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff"), " ")
@@ -186,11 +187,12 @@ def default_text_element(**kw):
     return el
 
 
-def clean_design(raw, allowed_families, default_family, allowed_signer_ids=None):
+def clean_design(raw, allowed_families, default_family, allowed_signer_ids=None, allowed_stamp_ids=None):
     """
     اعتبارسنجی و پاک‌سازی فهرست عناصر که از مرورگر می‌آید.
     خروجی: (elements, error)؛ اگر error پر باشد elements خالی است.
     allowed_signer_ids: مجموعهٔ شناسهٔ امضاکننده‌های فعال (None = بررسی نشود).
+    allowed_stamp_ids : مجموعهٔ شناسهٔ مهر و نشان‌های مجاز (None = بررسی نشود).
     """
     if not isinstance(raw, list):
         return [], "فرمت عناصر نامعتبر است."
@@ -237,7 +239,7 @@ def clean_design(raw, allowed_families, default_family, allowed_signer_ids=None)
                 "line_height": _num(r.get("line_height"), 1.0, 3.0, 1.7),
                 "digits": bool(r.get("digits", True)),
             })
-        elif etype in ("signature", "stamp"):
+        elif etype == "signature":
             try:
                 sid = int(r.get("signer"))
             except (TypeError, ValueError):
@@ -245,16 +247,34 @@ def clean_design(raw, allowed_families, default_family, allowed_signer_ids=None)
             if sid is not None and allowed_signer_ids is not None and sid not in allowed_signer_ids:
                 return [], "امضاکنندهٔ انتخاب‌شده وجود ندارد یا غیرفعال است."
             el["signer"] = sid
-            if etype == "signature":
-                el["caption"] = bool(r.get("caption", False))
-                color = str(r.get("color", "")).strip()
-                el["color"] = color if COLOR_RE.match(color) else "#000000"
-                font = str(r.get("font", "")).strip()
-                el["font"] = font if font in families else default_family
-                el["size"] = _num(r.get("size"), 0.01, 0.30, 0.022)
+            el["caption"] = bool(r.get("caption", False))
+            color = str(r.get("color", "")).strip()
+            el["color"] = color if COLOR_RE.match(color) else "#000000"
+            font = str(r.get("font", "")).strip()
+            el["font"] = font if font in families else default_family
+            el["size"] = _num(r.get("size"), 0.01, 0.30, 0.022)
+        elif etype == "stamp":
+            try:
+                mid = int(r.get("stamp"))
+            except (TypeError, ValueError):
+                mid = None
+            if mid is not None and allowed_stamp_ids is not None and mid not in allowed_stamp_ids:
+                return [], "مهر یا نشان انتخاب‌شده وجود ندارد یا غیرفعال است."
+            el["stamp"] = mid
         else:  # qr
             color = str(r.get("color", "")).strip()
             el["color"] = color if COLOR_RE.match(color) else "#000000"
             el["plain"] = bool(r.get("plain", False))  # بدون زمینهٔ سفید
         out.append(el)
     return out, None
+
+
+def strip_excel_elements(elements) -> list:
+    """برای «قالب آماده»: هر عنصر متنی که متغیر اکسل دارد کامل حذف می‌شود. شماره، تاریخ و عنوان (آماده‌ها) می‌مانند.
+    امضا، مهر و نشان و QR دست‌نخورده‌اند."""
+    out = []
+    for el in elements or []:
+        if el.get("type") == "text" and external_variables([el]):
+            continue
+        out.append(dict(el))
+    return out

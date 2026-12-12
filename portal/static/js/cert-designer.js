@@ -19,7 +19,14 @@
   var statusEl = document.getElementById('cd-status');
   var BG_ASPECT = (INIT.bg.w && INIT.bg.h) ? INIT.bg.w / INIT.bg.h : 1.414;
 
-  var state = {els: [], sel: null, dirty: false, hist: [], hi: -1, live: false, custom: []};
+  var state = {els: [], sel: null, dirty: false, hist: [], hi: -1, live: false, custom: [], step: 1};
+  var B_LETTER = 'شماره نامه', B_DATE = 'تاریخ صدور', B_SERIAL = 'شماره گواهی';
+  var STEP_HASH = {1: 'text', 2: 'sign'};
+  var letter = {mode: (INIT.letter && INIT.letter.mode) || 'fixed', value: (INIT.letter && INIT.letter.value) || '',
+    serial: (INIT.letter && INIT.letter.serial) || '', increment: !!(INIT.letter && INIT.letter.increment)};
+  INIT.stamps = INIT.stamps || [];
+  var dateIso = INIT.issue_date || '';
+  function stepOf(el) { return el.type === 'text' ? 1 : 2; }
   var seq = 0;
 
   /* ───── فونت‌ها ───── */
@@ -54,6 +61,7 @@
   function selected() { return state.sel ? byId(state.sel) : null; }
   function say(msg, kind) { statusEl.textContent = msg; statusEl.className = 'cd-status' + (kind ? ' cd-status--' + kind : ''); }
   function setDirty(v) { state.dirty = v; if (v) say('تغییرات ذخیره نشده'); }
+  function stampById(id) { for (var i = 0; i < INIT.stamps.length; i++) if (INIT.stamps[i].id === id) return INIT.stamps[i]; return null; }
   function signerById(id) { for (var i = 0; i < INIT.signers.length; i++) if (INIT.signers[i].id === id) return INIT.signers[i]; return null; }
   function stageH() { return stage.getBoundingClientRect().height || 1; }
 
@@ -93,11 +101,15 @@
     if (kind === 'text') el = baseText(over);
     else if (kind === 'paragraph') el = baseText(Object.assign({y: 0.55, w: 0.72, h: 0.3, size: 0.03, align: 'justify', multiline: true,
       paras: [{a: '', r: [{t: 'متن چندخطی را اینجا بنویسید. برای درج نام فرد از فهرست «متغیرها» استفاده کنید.'}]}]}, over));
-    else if (kind === 'signature') el = {id: uid(), type: 'signature', x: 0.75, y: 0.8, w: 0.2, h: 0.18,
-      signer: INIT.signers.length ? INIT.signers[0].id : null, caption: true, size: 0.022, color: '#000000', font: INIT.defaultFont};
-    else if (kind === 'stamp') el = {id: uid(), type: 'stamp', x: 0.62, y: 0.8, w: 0.12, h: 0.12 * BG_ASPECT,
-      signer: INIT.signers.length ? INIT.signers[0].id : null};
-    else el = {id: uid(), type: 'qr', x: 0.12, y: 0.83, w: 0.13, h: 0.13 * BG_ASPECT, color: '#000000', plain: false};
+    else if (kind === 'signature') el = Object.assign({id: uid(), type: 'signature', x: 0.75, y: 0.8, w: 0.2, h: 0.18,
+      signer: null, caption: true, size: 0.022, color: '#000000', font: INIT.defaultFont}, over || {});
+    else if (kind === 'stamp') el = Object.assign({id: uid(), type: 'stamp', x: 0.62, y: 0.8, w: 0.12, h: 0.12 * BG_ASPECT,
+      stamp: null}, over || {});
+    else {
+      var oldQr = state.els.filter(function (e) { return e.type === 'qr'; })[0];
+      if (oldQr) { state.sel = oldQr.id; renderAll(); say('برای هر قالب فقط یک QR مجاز است.'); return oldQr; }
+      el = {id: uid(), type: 'qr', x: 0.12, y: 0.83, w: 0.13, h: 0.13 * BG_ASPECT, color: '#000000', plain: false};
+    }
     state.els.push(el);
     state.sel = el.id;
     setDirty(true); commit(true); renderAll(); queueLive();
@@ -156,11 +168,11 @@
     if (el.type === 'text') {
       var t = h('div', {class: 'cd-text'}); box.appendChild(t); renderText(t, el);
     } else if (el.type === 'signature' || el.type === 'stamp') {
-      var s = signerById(el.signer);
-      var img = s && (el.type === 'signature' ? s.img : s.stamp);
+      var s = el.type === 'signature' ? signerById(el.signer) : null;
+      var img = el.type === 'signature' ? (s && s.img) : (stampById(el.stamp) || {}).img;
       var wrap = h('div', {class: 'cd-pic' + (el.type === 'signature' && el.caption ? ' cd-pic--cap' : '')});
       if (img) wrap.appendChild(h('img', {src: img, alt: '', draggable: 'false'}));
-      else wrap.appendChild(h('span', {class: 'cd-ph', text: el.type === 'signature' ? 'امضا' : 'مهر'}));
+      else wrap.appendChild(h('span', {class: 'cd-ph', text: el.type === 'signature' ? 'امضا' : 'مهر / نشان'}));
       box.appendChild(wrap);
       if (el.type === 'signature' && el.caption && s) {
         box.appendChild(h('div', {class: 'cd-cap', style: 'font-size:' + (el.size * stageH()) + 'px;color:' + el.color + ";font-family:'CF-" + (el.font || INIT.defaultFont) + "'"},
@@ -179,28 +191,30 @@
   function labelOf(el) {
     if (el.type === 'text') { var t = R.plain(el.paras).replace(/\s+/g, ' ').trim(); return (el.multiline ? '¶ ' : 'T ') + (t.slice(0, 28) || '(خالی)'); }
     if (el.type === 'signature') { var s = signerById(el.signer); return 'امضا' + (s ? ': ' + s.name : ''); }
-    if (el.type === 'stamp') return 'مهر';
+    if (el.type === 'stamp') { var m = stampById(el.stamp); return 'مهر و نشان' + (m ? ': ' + m.name : ''); }
     return 'QR استعلام';
   }
 
   function renderStage() {
     [].slice.call(stage.querySelectorAll('.cd-el')).forEach(function (n) { n.remove(); });
     state.els.forEach(function (el) {
-      var box = h('div', {class: 'cd-el cd-el--' + el.type + (el.id === state.sel ? ' is-sel' : ''), 'data-id': el.id, tabindex: READONLY ? false : '0'});
+      var other = stepOf(el) !== state.step;
+      var box = h('div', {class: 'cd-el cd-el--' + el.type + (el.id === state.sel ? ' is-sel' : '') + (other ? ' is-dim' : ''), 'data-id': el.id, tabindex: READONLY || other ? false : '0'});
       place(box, el); fillBox(box, el);
-      if (!READONLY && el.id === state.sel) ['nw', 'ne', 'sw', 'se'].forEach(function (c) { box.appendChild(h('i', {class: 'cd-h cd-h--' + c, 'data-h': c})); });
+      if (!READONLY && !other && el.id === state.sel) ['nw', 'ne', 'sw', 'se'].forEach(function (c) { box.appendChild(h('i', {class: 'cd-h cd-h--' + c, 'data-h': c})); });
       stage.appendChild(box);
     });
   }
   function renderLayers() {
     while (layersBox.firstChild) layersBox.removeChild(layersBox.firstChild);
-    if (!state.els.length) { layersBox.appendChild(h('p', {class: 'muted', text: 'هنوز عنصری نگذاشته‌اید.'})); return; }
-    state.els.slice().reverse().forEach(function (el) {
+    var mine = state.els.filter(function (e) { return stepOf(e) === state.step; });
+    if (!mine.length) { layersBox.appendChild(h('p', {class: 'muted', text: 'هنوز عنصری در این مرحله نگذاشته‌اید.'})); return; }
+    mine.slice().reverse().forEach(function (el) {
       layersBox.appendChild(h('button', {type: 'button', class: 'cd-layer' + (el.id === state.sel ? ' is-sel' : ''), text: labelOf(el),
         onclick: function () { select(el.id); }}));
     });
   }
-  function renderAll() { renderStage(); renderLayers(); renderProps(); }
+  function renderAll() { renderStage(); renderLayers(); renderProps(); renderFoot(); }
   function refreshEl(el) {
     var box = stage.querySelector('.cd-el[data-id="' + el.id + '"]');
     if (!box) return renderAll();
@@ -214,10 +228,29 @@
 
   /* ───── جابه‌جایی و تغییر اندازه با ماوس/لمس ───── */
   var drag = null;
+  var snapBox = document.getElementById('cd-snap');
+  function guideLine(kind, pos) {
+    var g = stage.querySelector('.cd-guide--' + kind);
+    if (pos == null) { if (g) g.remove(); return; }
+    if (!g) { g = h('div', {class: 'cd-guide cd-guide--' + kind}); stage.appendChild(g); }
+    if (kind === 'v') g.style.left = (pos * 100) + '%'; else g.style.top = (pos * 100) + '%';
+  }
+  function hideGuides() { guideLine('v', null); guideLine('h', null); }
+  /* چسبیدن مرکز عنصر به وسط صفحه یا مرکز عنصرهای دیگر (هم‌مرحله)؛ با نگه‌داشتن Alt غیرفعال می‌شود */
+  function snapCenter(el, nx, ny, off) {
+    if (off) { hideGuides(); return [nx, ny]; }
+    var TH = 0.006, xs = [0.5], ys = [0.5];
+    state.els.forEach(function (o) { if (o.id !== el.id && stepOf(o) === state.step) { xs.push(o.x); ys.push(o.y); } });
+    function near(v, arr) { var best = null; arr.forEach(function (c) { if (Math.abs(c - v) <= TH && (best === null || Math.abs(c - v) < Math.abs(best - v))) best = c; }); return best; }
+    var sx = near(nx, xs), sy = near(ny, ys);
+    guideLine('v', sx); guideLine('h', sy);
+    return [sx === null ? nx : sx, sy === null ? ny : sy];
+  }
   stage.addEventListener('pointerdown', function (ev) {
     if (READONLY) return;
     var box = ev.target.closest('.cd-el');
-    if (!box) { if (ev.target === stage || ev.target === stageImg) { state.sel = null; renderAll(); } return; }
+    if (box && box.classList.contains('is-dim')) box = null;   // عنصر مرحلهٔ دیگر قابل انتخاب نیست
+    if (!box) { if (ev.target === stage || ev.target === stageImg || (ev.target.closest && ev.target.closest('.is-dim'))) { state.sel = null; renderAll(); } return; }
     var id = box.getAttribute('data-id');
     if (state.sel !== id) { state.sel = id; renderAll(); box = stage.querySelector('.cd-el[data-id="' + id + '"]'); }
     var el = byId(id), handle = ev.target.closest('.cd-h');
@@ -233,7 +266,8 @@
     var r = drag.rect, dx = (ev.clientX - drag.sx) / r.width, dy = (ev.clientY - drag.sy) / r.height;
     if (Math.abs(dx) + Math.abs(dy) > 0.001) drag.moved = true;
     if (drag.mode === 'move') {
-      el.x = round(clamp(drag.ox + dx, 0, 1)); el.y = round(clamp(drag.oy + dy, 0, 1));
+      var sn = snapCenter(el, clamp(drag.ox + dx, 0, 1), clamp(drag.oy + dy, 0, 1), !(snapBox && snapBox.checked) || ev.altKey);
+      el.x = round(sn[0]); el.y = round(sn[1]);
     } else {
       var px = clamp((ev.clientX - r.left) / r.width, 0, 1), py = clamp((ev.clientY - r.top) / r.height, 0, 1);
       var L = drag.ox - drag.ow / 2, T = drag.oy - drag.oh / 2, Rr = drag.ox + drag.ow / 2, B = drag.oy + drag.oh / 2;
@@ -247,7 +281,7 @@
     var inputs = propsBox.querySelectorAll('[data-geo]');
     inputs.forEach(function (i) { i.value = round(el[i.getAttribute('data-geo')] * 100, 1); });
   });
-  function endDrag() { if (drag && drag.moved) { setDirty(true); commit(true); queueLive(); } drag = null; }
+  function endDrag() { hideGuides(); if (drag && drag.moved) { setDirty(true); commit(true); queueLive(); } drag = null; }
   stage.addEventListener('pointerup', endDrag);
   stage.addEventListener('pointercancel', endDrag);
 
@@ -283,10 +317,11 @@
   function renderProps() {
     while (propsBox.firstChild) propsBox.removeChild(propsBox.firstChild);
     var el = selected();
-    if (!el) { propsBox.appendChild(h('p', {class: 'muted cd-empty', text: READONLY ? 'این قالب فقط برای مشاهده است.' : 'یک عنصر را روی گواهی انتخاب کنید یا از بالا عنصر تازه بیفزایید.'})); return; }
+    if (el && stepOf(el) !== state.step) { state.sel = null; el = null; }
+    if (!el) { propsBox.appendChild(h('p', {class: 'muted cd-empty', text: READONLY ? 'این قالب فقط برای مشاهده است.' : 'یک عنصر را روی گواهی انتخاب کنید یا از پنل «افزودن» عنصر تازه بیفزایید.'})); return; }
     if (READONLY) { propsBox.appendChild(h('p', {class: 'muted', text: labelOf(el)})); return; }
     var P = propsBox;
-    P.appendChild(h('h3', {text: {text: 'متن', signature: 'امضا', stamp: 'مهر', qr: 'QR استعلام'}[el.type]}));
+    P.appendChild(h('h3', {text: {text: 'متن', signature: 'امضا', stamp: 'مهر و نشان', qr: 'QR استعلام'}[el.type]}));
 
     if (el.type === 'text') buildRte(P, el);
 
@@ -312,11 +347,17 @@
         P.appendChild(row('فاصلهٔ خطوط', h('div', {class: 'cd-range'}, [lh, lho])));
       }
     }
-    if (el.type === 'signature' || el.type === 'stamp') {
-      if (!INIT.signers.length) P.appendChild(h('p', {class: 'cd-warn', text: 'هنوز امضاکننده‌ای ذخیره نکرده‌اید. از بخش «امضاکننده‌ها» امضا (و در صورت نیاز مهر) خودتان را اضافه کنید.'}));
-      P.appendChild(row('امضاکننده', selectInput([['', '— انتخاب —']].concat(INIT.signers.map(function (s) { return [s.id, s.name + (s.title ? ' — ' + s.title : '')]; })),
-        el.signer == null ? '' : el.signer, function (v) { prop(el, 'signer', v === '' ? null : parseInt(v, 10), true); })));
-      if (el.type === 'stamp') { var s0 = signerById(el.signer); if (s0 && !s0.stamp) P.appendChild(h('p', {class: 'cd-warn', text: 'برای این امضاکننده مهر ذخیره نشده است.'})); }
+    if (el.type === 'signature') {
+      if (!INIT.signers.length) P.appendChild(h('p', {class: 'cd-warn', text: 'هنوز امضاکننده‌ای ذخیره نکرده‌اید. از تب «امضاکننده‌ها» امضای خودتان را اضافه کنید.'}));
+      var cur = signerById(el.signer);
+      P.appendChild(row('امضاکننده', h('button', {type: 'button', class: 'btn btn--ghost btn--sm cd-pick', text: cur ? cur.name + (cur.title ? ' — ' + cur.title : '') : '— انتخاب —',
+        onclick: function () { openPicker('signature', function (sg) { prop(el, 'signer', sg.id, true); }); }})));
+    }
+    if (el.type === 'stamp') {
+      if (!INIT.stamps.length) P.appendChild(h('p', {class: 'cd-warn', text: 'هنوز مهر یا نشانی ذخیره نکرده‌اید. از تب «مهر و نشان» اضافه کنید (در برگهٔ تازه باز می‌شود؛ بعد از ذخیرهٔ طرح، این صفحه را تازه کنید).'}));
+      var curM = stampById(el.stamp);
+      P.appendChild(row('مهر یا نشان', h('button', {type: 'button', class: 'btn btn--ghost btn--sm cd-pick', text: curM ? curM.name : '— انتخاب —',
+        onclick: function () { openPicker('stamp', function (m) { prop(el, 'stamp', m.id, true); }); }})));
     }
     if (el.type === 'signature') {
       P.appendChild(h('div', {class: 'cd-checks'}, [checkInput('نام و سمت زیر امضا چاپ شود', el.caption, function (v) { prop(el, 'caption', v, true); })]));
@@ -332,9 +373,13 @@
     if (el.type === 'qr') {
       var qc = h('input', {type: 'color'}); qc.value = el.color; qc.addEventListener('input', function () { prop(el, 'color', qc.value); });
       P.appendChild(row('رنگ QR', qc, 'رنگ تیره بماند تا اسکن شود.'));
-      P.appendChild(h('div', {class: 'cd-checks'}, [checkInput('بدون زمینهٔ سفید', el.plain, function (v) { prop(el, 'plain', v); })]));
+      P.appendChild(row('زمینه', selectInput([['bg', 'با زمینهٔ سفید'], ['plain', 'بدون زمینه']], el.plain ? 'plain' : 'bg', function (v) { prop(el, 'plain', v === 'plain'); })));
       P.appendChild(h('p', {class: 'muted', text: 'QR به صفحهٔ استعلام سایت می‌رود و نام، عنوان، تاریخ و شمارهٔ گواهی را نشان می‌دهد. برای اسکن راحت، عرض آن را دست‌کم ۱۲٪ بگذارید.'}));
     }
+    P.appendChild(h('div', {class: 'cd-alignrow'}, [
+      h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: 'وسط افقی صفحه', title: 'مرکز عنصر را روی وسط عرض صفحه می‌گذارد', onclick: function () { prop(el, 'x', 0.5, true); }}),
+      h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: 'وسط عمودی صفحه', title: 'مرکز عنصر را روی وسط ارتفاع صفحه می‌گذارد', onclick: function () { prop(el, 'y', 0.5, true); }}),
+    ]));
     var geo = h('div', {class: 'cd-geo'}, [
       row('مرکز افقی ٪', numInput(el, 'x', 100, 0, 100, 0.5)), row('مرکز عمودی ٪', numInput(el, 'y', 100, 0, 100, 0.5)),
       row('عرض ٪', numInput(el, 'w', 100, 2, 100, 0.5)), el.type === 'qr' ? null : row('ارتفاع ٪', numInput(el, 'h', 100, 1, 100, 0.5)),
@@ -426,11 +471,12 @@
     setDirty(true); commit(true); renderAll(); queueLive();
   }
 
-  /* ───── متغیرها ───── */
+  /* ───── متغیرها (پنل «اطلاعات اکسل» و آماده‌ها) ───── */
   function renderVars() {
     var box = document.getElementById('cd-vars');
+    if (!box) return;
     while (box.firstChild) box.removeChild(box.firstChild);
-    function group(title, names, cls) {
+    function group(title, names, cls, onclick) {
       if (!names.length) return;
       box.appendChild(h('h4', {text: title}));
       var wrap = h('div', {class: 'cd-chips'});
@@ -438,24 +484,219 @@
         var item = typeof n === 'string' ? {name: n} : n;
         var c = h('button', {type: 'button', class: 'cd-chip ' + cls, text: item.name, title: item.hint || 'درج {' + item.name + '}'});
         c.addEventListener('mousedown', function (e) { e.preventDefault(); });
-        c.addEventListener('click', function () { if (!READONLY) insertVariable(item.name); });
+        c.addEventListener('click', function () { if (!READONLY) onclick(item.name); });
         wrap.appendChild(c);
       });
       box.appendChild(wrap);
     }
-    group('آماده (از سیستم)', INIT.builtin, 'cd-chip--b');
-    group('ستون‌های اکسل', INIT.columns, 'cd-chip--c');
-    group('متغیرهای دلخواه', state.custom, 'cd-chip--u');
-    if (!INIT.columns.length) box.appendChild(h('p', {class: 'muted', text: 'ستون‌های اکسل را وقتی می‌بینید که طراح را از صفحهٔ یک کار باز کنید. تا آن موقع می‌توانید نام ستون را خودتان بنویسید.'}));
+    var builtin = INIT.builtin.filter(function (b) { return b.name !== B_LETTER && b.name !== B_DATE; });
+    group('آماده (درج در متن انتخاب‌شده)', builtin, 'cd-chip--b', insertVariable);
+    group('متغیرهای دلخواه', state.custom, 'cd-chip--u', insertVariable);
   }
-  var addVarBtn = document.getElementById('cd-addvar');
-  if (addVarBtn) addVarBtn.addEventListener('click', function () {
+  function renderExcel(host) {
+    var has = INIT.columns.length > 0;
+    var d = h('details', {class: 'cd-excel' + (has ? ' is-hot' : ''), open: has});
+    d.appendChild(h('summary', {text: 'اطلاعات اکسل'}));
+    if (has) {
+      d.appendChild(h('p', {class: 'muted', text: 'روی هر ستون بزنید تا یک متن با همان متغیر روی گواهی قرار بگیرد.'}));
+      var wrap = h('div', {class: 'cd-chips'});
+      INIT.columns.forEach(function (c) {
+        wrap.appendChild(h('button', {type: 'button', class: 'cd-chip cd-chip--c', text: c, title: 'متن تازه با {' + c + '}',
+          onclick: function () { if (!READONLY) addElement('text', {paras: [{a: '', r: [{t: '{' + c + '}'}]}], size: 0.045}); }}));
+      });
+      d.appendChild(wrap);
+    } else {
+      d.appendChild(h('p', {class: 'muted', text: 'ستونی نیست (طراح مستقل از پروژه باز شده). نام ستون را در «متغیر دلخواه» بنویسید.'}));
+    }
+    host.appendChild(d);
+  }
+
+  /* ───── کشوی شمارهٔ نامه و تاریخ ───── */
+  function refreshSamples() { renderStage(); renderLayers(); }
+  function cleanSerial(v) {
+    return String(v || '').replace(/[۰-۹]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'.indexOf(d); })
+      .replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }).replace(/\D/g, '').slice(0, 9);
+  }
+  function letterText(num, ser) { return [String(num || '').replace(/\s+/g, ' ').trim(), String(ser || '').trim()].filter(Boolean).join('/'); }
+  function applyLetter() {
+    var v;
+    if (letter.mode === 'serial') v = INIT.samples[B_SERIAL] || 'CERT-1405-0001';
+    else if (letter.mode === 'column') v = letter.value ? '(' + letter.value + ')' : '';
+    else v = letterText(letter.value, letter.serial);
+    INIT.samples[B_LETTER] = v || B_LETTER;
+  }
+  function jalaliText(iso) {
+    var J = window.JalaliCore, m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (!J || !m) return '';
+    var j = J.fromGregorian(+m[1], +m[2], +m[3]);
+    return j.y + '/' + J.pad2(j.m) + '/' + J.pad2(j.d);
+  }
+  function applyDate() { var t = jalaliText(dateIso); if (t) INIT.samples[B_DATE] = t; }
+  function todayIso() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function addVarText(name, label) {
+    addElement('text', {paras: [{a: '', r: [{t: (label || '') + '{' + name + '}'}]}], size: 0.03, w: 0.3});
+  }
+  function drawer(title, build) {
+    var d = h('details', {class: 'cd-drawer'});
+    d.appendChild(h('summary', {text: title}));
+    var body = h('div', {class: 'cd-drawer__body'}); build(body); d.appendChild(body);
+    return d;
+  }
+  function letterDrawer() {
+    return drawer('شماره', function (body) {
+      var modes = [['fixed', 'شماره و سریال'], ['serial', 'همان شمارهٔ گواهی (خودکار)']];
+      if (INIT.columns.length) modes.splice(1, 0, ['column', 'از ستون اکسل']);
+      var field = h('div', {class: 'cd-drawer__field'});
+      var note = h('p', {class: 'cd-preview-note'});
+      function paintNote() {
+        while (note.firstChild) note.removeChild(note.firstChild);
+        note.hidden = letter.mode !== 'fixed' || !letterText(letter.value, letter.serial);
+        if (note.hidden) return;
+        var first = letterText(letter.value, letter.serial);
+        note.appendChild(document.createTextNode(letter.serial && letter.increment ? 'گواهی اول: ' : 'روی همهٔ گواهی‌ها: '));
+        note.appendChild(h('b', {text: first}));
+        if (letter.serial && letter.increment) {
+          var nx = String(parseInt(letter.serial, 10) + 1);
+          while (nx.length < letter.serial.length) nx = '0' + nx;
+          note.appendChild(document.createTextNode(' ، دوم: ')); note.appendChild(h('b', {text: letterText(letter.value, nx)}));
+          note.appendChild(document.createTextNode(' و همین‌طور ادامه'));
+        }
+      }
+      function changed() { applyLetter(); paintNote(); refreshSamples(); setDirty(true); queueLive(); }
+      function paintField() {
+        while (field.firstChild) field.removeChild(field.firstChild);
+        if (letter.mode === 'fixed') {
+          var num = h('input', {type: 'text', maxlength: 60, placeholder: '۵۵۶۵۷۵', 'aria-label': 'شماره', dir: 'ltr'}); num.value = letter.value;
+          num.addEventListener('input', function () { letter.value = num.value; changed(); });
+          var ser = h('input', {type: 'text', inputmode: 'numeric', maxlength: 9, placeholder: '۲۱', 'aria-label': 'سریال', dir: 'ltr'}); ser.value = letter.serial;
+          var inc = h('input', {type: 'checkbox'}); inc.checked = letter.increment; inc.disabled = !letter.serial;
+          ser.addEventListener('input', function () {
+            var c = cleanSerial(ser.value); if (c !== ser.value) ser.value = c;
+            letter.serial = c; inc.disabled = !c; if (!c) { inc.checked = false; letter.increment = false; }
+            changed();
+          });
+          inc.addEventListener('change', function () { letter.increment = inc.checked; changed(); });
+          field.appendChild(h('div', {class: 'cd-letter2'}, [h('label', {}, [h('span', {text: 'شماره'}), num]), h('label', {}, [h('span', {text: 'سریال'}), ser])]));
+          field.appendChild(h('label', {class: 'cd-check'}, [inc, h('span', {text: 'سریال به ترتیب افزایش یابد'})]));
+          field.appendChild(h('p', {class: 'muted', text: 'فقط شماره بزنید تا همان چاپ شود؛ با سریال، به شکل «شماره/سریال». با تیک، گواهی‌های بعدی یکی یکی بالا می‌روند.'}));
+        } else if (letter.mode === 'column') {
+          field.appendChild(selectInput([['', '— ستون —']].concat(INIT.columns.map(function (c) { return [c, c]; })), letter.value, function (v) { letter.value = v; changed(); }));
+        } else field.appendChild(h('p', {class: 'muted', text: 'همان شمارهٔ خودکار گواهی (CERT-سال-۰۰۰۱ و …).'}));
+      }
+      body.appendChild(row('روش', selectInput(modes, letter.mode, function (v) { letter.mode = v; letter.value = ''; paintField(); changed(); })));
+      paintField(); body.appendChild(field); body.appendChild(note); paintNote();
+      body.appendChild(h('button', {type: 'button', class: 'btn btn--sm', text: 'افزودن به گواهی', onclick: function () { if (!READONLY) addVarText(B_LETTER, 'شمارهٔ نامه: '); }}));
+      body.appendChild(h('p', {class: 'muted', text: 'شمارهٔ گواهی کاملاً خودکار است (متغیر «شماره گواهی»)؛ شمارهٔ نامه با متغیر «شماره نامه» چاپ می‌شود و هنگام فعال‌سازی برای هر گواهی ثبت می‌شود.'}));
+      if (!INIT.project) body.appendChild(h('p', {class: 'muted', text: 'این‌جا فقط نمونه است؛ مقدار واقعی با باز کردن طراح از داخل یک پروژه (یا در مرحلهٔ «تأیید و انتشار») ذخیره می‌شود.'}));
+    });
+  }
+  function dateDrawer() {
+    return drawer('تاریخ', function (body) {
+      if (!dateIso) { dateIso = todayIso(); applyDate(); }
+      var inp = h('input', {type: 'date', 'data-jalali': 'date', 'data-years-before': '3', 'data-years-after': '3', 'aria-label': 'تاریخ صدور'}); inp.value = dateIso;
+      inp.required = true;
+      inp.addEventListener('change', function () { dateIso = inp.value || dateIso; applyDate(); refreshSamples(); setDirty(true); queueLive(); });
+      body.appendChild(inp);
+      body.appendChild(h('button', {type: 'button', class: 'btn btn--sm', text: 'افزودن به گواهی', onclick: function () { if (!READONLY) addVarText(B_DATE, 'تاریخ: '); }}));
+      body.appendChild(h('p', {class: 'muted', text: INIT.project ? 'همان «تاریخ صدور» پروژه است و با مرحلهٔ «تأیید و انتشار» یکی می‌ماند.' : 'این‌جا فقط نمونه است؛ مقدار واقعی را موقع ساخت پروژه می‌گیرد.'}));
+      setTimeout(function () { if (window.JalaliPicker) window.JalaliPicker.init(body); }, 0);
+    });
+  }
+
+  /* ───── پنل کناری هر مرحله ───── */
+  function renderSide() {
+    var host = document.getElementById('cd-side-body');
+    while (host.firstChild) host.removeChild(host.firstChild);
+    [].forEach.call(document.querySelectorAll('#cd-steps .cd-step'), function (b) { b.classList.toggle('is-on', +b.getAttribute('data-step') === state.step); b.setAttribute('aria-current', +b.getAttribute('data-step') === state.step ? 'step' : 'false'); });
+    if (READONLY) return;
+    if (state.step === 1) {
+      host.appendChild(h('h3', {text: 'افزودن'}));
+      host.appendChild(h('div', {class: 'cd-addgrid'}, [
+        h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: 'متن بلند', onclick: function () { addElement('paragraph'); }}),
+        h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: 'متن کوتاه', onclick: function () { addElement('text'); }}),
+      ]));
+      renderExcel(host);
+      host.appendChild(letterDrawer());
+      host.appendChild(dateDrawer());
+      host.appendChild(h('h3', {text: 'متغیرها'}));
+      host.appendChild(h('p', {class: 'muted', text: 'روی یک متغیر بزنید تا در متن انتخاب‌شده درج شود.'}));
+      host.appendChild(h('div', {id: 'cd-vars'}));
+      host.appendChild(h('div', {class: 'cd-newvar'}, [
+        h('input', {id: 'cd-newvar', maxlength: 60, placeholder: 'نام متغیر دلخواه، مثل کد پرسنلی', 'aria-label': 'نام متغیر دلخواه'}),
+        h('button', {type: 'button', id: 'cd-addvar', class: 'btn btn--ghost btn--sm', text: 'افزودن', onclick: addCustomVar}),
+      ]));
+      renderVars();
+    } else {
+      host.appendChild(h('h3', {text: 'افزودن'}));
+      host.appendChild(h('div', {class: 'cd-addgrid'}, [
+        h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: 'امضا', onclick: function () { openPicker('signature', function (sg) { addElement('signature', {signer: sg.id}); }); }}),
+        h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: 'مهر و نشان', onclick: function () { openPicker('stamp', function (m) { addElement('stamp', {stamp: m.id}); }); }}),
+        h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: 'QR استعلام', onclick: function () { addElement('qr'); }}),
+      ]));
+      host.appendChild(h('p', {class: 'muted', text: 'فقط امضاکننده‌ها و مهر و نشان‌هایی که خودتان ساخته‌اید دیده می‌شوند. مهر و نشان یک بخش جداست و مستقل از امضاکننده انتخاب می‌شود. هر قالب یک QR دارد؛ در «پیش‌نمایش واقعی» QR هر نفر متفاوت است.'}));
+      if (INIT.urls.stamps) host.appendChild(h('p', {class: 'muted'}, [
+        h('a', {href: INIT.urls.stamps, target: '_blank', rel: 'noopener', text: 'مهر و نشان‌ها ›'}), ' · ',
+        h('a', {href: INIT.urls.signers, target: '_blank', rel: 'noopener', text: 'امضاکننده‌ها ›'})]));
+    }
+  }
+  function setStep(n, noHash) {
+    state.step = n === 2 ? 2 : 1;
+    var cur = selected(); if (cur && stepOf(cur) !== state.step) state.sel = null;
+    if (!noHash && window.history && history.replaceState) history.replaceState(null, '', '#' + STEP_HASH[state.step]);
+    renderSide(); renderAll();
+  }
+  [].forEach.call(document.querySelectorAll('#cd-steps .cd-step'), function (b) { b.addEventListener('click', function () { setStep(+b.getAttribute('data-step')); }); });
+  window.addEventListener('hashchange', function () { setStep(location.hash === '#sign' ? 2 : 1, true); });
+
+  /* ───── مودال انتخاب امضاکننده / مهر ───── */
+  var sgModal = document.getElementById('sg-modal'), sgList = document.getElementById('sg-list');
+  function closeSigner() { sgModal.hidden = true; document.removeEventListener('keydown', sgKey, true); }
+  function sgKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeSigner(); } }
+  function openPicker(kind, onPick) {
+    var isStamp = kind === 'stamp', list = isStamp ? INIT.stamps : INIT.signers;
+    while (sgList.firstChild) sgList.removeChild(sgList.firstChild);
+    document.getElementById('sg-title').textContent = isStamp ? 'انتخاب مهر یا نشان' : 'انتخاب امضا';
+    if (!list.length) sgList.appendChild(h('p', {class: 'cd-warn', text: isStamp ? 'هنوز مهر یا نشانی ذخیره نکرده‌اید. از تب «مهر و نشان» اضافه کنید.' : 'هنوز امضاکننده‌ای ذخیره نکرده‌اید. از تب «امضاکننده‌ها» امضای خودتان را اضافه کنید.'}));
+    list.forEach(function (it) {
+      var off = !it.img;
+      var card = h('button', {type: 'button', class: 'sg-card' + (off ? ' is-off' : ''), disabled: off}, [
+        it.img ? h('img', {src: it.img, alt: '', draggable: 'false'}) : h('span', {class: 'cd-ph', text: 'تصویر ندارد'}),
+        h('b', {text: it.name}), h('small', {text: it.title || ''}),
+      ]);
+      card.addEventListener('click', function () { closeSigner(); onPick(it); });
+      sgList.appendChild(card);
+    });
+    sgModal.hidden = false; document.addEventListener('keydown', sgKey, true);
+    var first = sgList.querySelector('button:not([disabled])'); if (first) first.focus();
+  }
+  document.getElementById('sg-close').addEventListener('click', closeSigner);
+  sgModal.addEventListener('click', function (e) { if (e.target === sgModal) closeSigner(); });
+
+  /* ───── دکمه‌های پایین پنل (ذخیره و مرحلهٔ بعد / پایان / قالب آماده) ───── */
+  var footBox = document.getElementById('cd-foot');
+  function postForm(url) {
+    var f = h('form', {method: 'post', action: url, hidden: true}, [h('input', {type: 'hidden', name: 'csrfmiddlewaretoken', value: csrf})]);
+    document.body.appendChild(f); state.dirty = false; f.submit();
+  }
+  function renderFoot() {
+    while (footBox.firstChild) footBox.removeChild(footBox.firstChild);
+    if (READONLY) return;
+    if (state.step === 1) {
+      footBox.appendChild(h('button', {type: 'button', class: 'btn btn--save', text: 'ذخیره و مرحلهٔ بعد ›', onclick: function () { save().then(function (ok) { if (ok) setStep(2); }); }}));
+    } else {
+      footBox.appendChild(h('button', {type: 'button', class: 'btn btn--save', text: 'ذخیره و پایان', onclick: function () {
+        save().then(function (ok) { if (ok) { state.dirty = false; var a = document.querySelector('.page-head__actions a'); location.href = a ? a.href : INIT.urls.list || location.pathname; } }); }}));
+      footBox.appendChild(h('button', {type: 'button', class: 'btn btn--ghost', text: 'افزودن به قالب‌های آماده', title: 'فقط ثابت‌ها ذخیره می‌شوند: پس‌زمینه، متن‌های ثابت، امضا، مهر و QR',
+        onclick: function () { save().then(function (ok) { if (ok) postForm(INIT.ready_url); }); }}));
+      footBox.appendChild(h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: '‹ مرحلهٔ قبل', onclick: function () { setStep(1); }}));
+    }
+  }
+  function addCustomVar() {
     var inp = document.getElementById('cd-newvar'); var v = inp.value.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
     if (!v) return;
     if (state.custom.indexOf(v) < 0 && INIT.columns.indexOf(v) < 0) state.custom.push(v);
     inp.value = ''; renderVars(); insertVariable(v);
-  });
-
+  }
   /* ───── ذخیره و پیش‌نمایش واقعی ───── */
   function post(url, body, asBlob) {
     return fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
@@ -464,14 +705,14 @@
       return asBlob ? r.blob() : r.json();
     });
   }
-  function payload() { return {elements: state.els, project: INIT.project || ''}; }
+  function payload() { return {elements: state.els, project: INIT.project || '', letter: {mode: letter.mode, value: letter.value, serial: letter.serial, increment: letter.increment}, issue_date: dateIso}; }
   function save() {
-    if (READONLY) return;
+    if (READONLY) return Promise.resolve(false);
     say('در حال ذخیره…');
-    post(INIT.urls.save, payload()).then(function (j) {
+    return post(INIT.urls.save, payload()).then(function (j) {
       var keep = state.sel; state.els = j.elements; if (!byId(keep)) state.sel = null;
-      state.dirty = false; commit(true); renderAll(); say('ذخیره شد ✓', 'ok');
-    }).catch(function (e) { say(e.message, 'err'); });
+      state.dirty = false; commit(true); renderAll(); say('ذخیره شد ✓', 'ok'); return true;
+    }).catch(function (e) { say(e.message, 'err'); return false; });
   }
   var liveTimer = null, liveBusy = false, liveUrl = null;
   function fetchPreview() {
@@ -509,7 +750,6 @@
     document.getElementById('cd-save').addEventListener('click', save);
     document.getElementById('cd-undo').addEventListener('click', function () { undo(false); });
     document.getElementById('cd-redo').addEventListener('click', function () { undo(true); });
-    [].forEach.call(document.querySelectorAll('[data-add]'), function (b) { b.addEventListener('click', function () { addElement(b.getAttribute('data-add')); }); });
     document.addEventListener('keydown', function (e) {
       var tag = (e.target.tagName || '').toLowerCase(), typing = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target.isContentEditable;
       var mod = e.ctrlKey || e.metaKey;
@@ -539,5 +779,7 @@
     if (!e.id) e.id = uid();
     if (e.type === 'text' && !e.paras) e.paras = (e.text || '').split('\n').map(function (l) { return {a: '', r: l ? [{t: l}] : []}; });
   });
-  commit(true); renderVars(); renderAll(); say(READONLY ? 'حالت مشاهده' : '');
+  applyLetter(); if (dateIso) applyDate(); else if (!INIT.project) { dateIso = todayIso(); applyDate(); }
+  state.step = location.hash === '#sign' ? 2 : 1;
+  commit(true); renderSide(); renderAll(); say(READONLY ? 'حالت مشاهده' : '');
 })();

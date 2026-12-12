@@ -1,24 +1,37 @@
-# Python virtual environments
-venv/
-.venv/
-env/
 
 # Python cache
 __pycache__/
 *.py[cod]
 *.pyo
 
-# Django
-*.log
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# ZIP archives
+*.zip
+
+# Demo and temporary media
+portal/demo_media/
+demo_media/
+
+# Local database
+portal/db.sqlite3
 db.sqlite3
-media/
 
-# Environment variables
+# Cache directories
+portal/cache/
+cache/
+
+# Environment variables and secrets
 .env
+.env.*
+!.env.example
 
-# IDE
+# IDE and OS files
 .idea/
 .vscode/
-
-# OS
 .DS_Store
+

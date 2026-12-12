@@ -1,14 +1,13 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}امضاکننده‌ها{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=6"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><script src="{% static 'js/cert-ui.js' %}?v=2" defer></script>{% endblock %}
 {% block content %}
-<div class="page-head"><div><p class="crumbs">گواهی‌ها</p><h1>امضاکننده‌ها</h1><p class="muted">امضا و مهر را یک‌بار بارگذاری کنید؛ در هر قالب فقط انتخابش می‌کنید.</p></div>
+<div class="page-head"><div><p class="crumbs">گواهی‌ها</p><h1>امضاکننده‌ها</h1><p class="muted">امضا را یک‌بار بارگذاری کنید؛ در هر قالب فقط انتخابش می‌کنید. مهر و آرم را از تب «مهر و نشان» بسازید.</p></div>
   <div class="page-head__actions"><a class="btn" href="{% url 'certs:signer_new' %}"><svg class="ico"><use href="#d-plus"/></svg>امضاکنندهٔ جدید</a></div></div>
 {% include "certificates/dashboard/_tabs.html" %}
-<div class="panel">{% if signers %}<div class="table-wrap"><table class="tbl"><thead><tr><th>امضا</th><th>نام</th><th>سمت</th><th>مهر</th><th>وضعیت</th><th></th></tr></thead><tbody>
+<div class="panel">{% if signers %}<div class="table-wrap"><table class="tbl"><thead><tr><th>امضا</th><th>نام</th><th>سمت</th><th>وضعیت</th><th></th></tr></thead><tbody>
 {% for s in signers %}<tr><td><img class="cert-sig" src="{{ s.signature.url }}" alt="امضای {{ s.name }}"></td><td>{{ s.name }}</td><td>{{ s.title|default:"—" }}</td>
-<td>{% if s.stamp %}<img class="cert-sig" src="{{ s.stamp.url }}" alt="مهر">{% else %}—{% endif %}</td>
 <td>{% if s.is_active %}<span class="badge badge--published">فعال</span>{% else %}<span class="badge badge--archived">غیرفعال</span>{% endif %}</td>
 <td class="nowrap"><a class="btn btn--ghost btn--sm" href="{% url 'certs:signer_edit' s.pk %}">ویرایش</a> <a class="btn btn--ghost btn--sm btn--danger-ghost" href="{% url 'certs:signer_delete' s.pk %}">حذف</a></td></tr>{% endfor %}
 </tbody></table></div>{% else %}<p class="empty">هنوز امضاکننده‌ای نیست.</p>{% endif %}</div>

@@ -27,8 +27,8 @@ from . import design as dz
 from . import permissions as cperms
 from . import rendering, services
 from .fonts import default_family, family_names, list_fonts, make_resolver
-from .forms import ExcelReplaceForm, JobCreateForm, JobSettingsForm, RowEditForm, SignerForm, TemplateForm
-from .models import CertProject, CertTemplate, ProjectStatus, Signer
+from .forms import ExcelReplaceForm, JobCreateForm, JobSettingsForm, RowEditForm, SignerForm, StampForm, TemplateForm
+from .models import CertProject, CertTemplate, LetterMode, ProjectStatus, Signer, Stamp
 
 logger = logging.getLogger(__name__)
 A = activity.A
@@ -262,13 +262,16 @@ def _preview_ctx(request, job, rows):
         pass
     if pv is None:
         pv = next((r for r in rows if r.included), rows[0] if rows else None)
-    return {"pv": pv, "prev_r": job.row(pv.n - 1) if pv else None, "next_r": job.row(pv.n + 1) if pv else None}
+    return {"pv": pv, "pv_letter": services.letter_value(job, pv) if pv else "",
+            "prev_r": job.row(pv.n - 1) if pv else None, "next_r": job.row(pv.n + 1) if pv else None}
 
 
 def _settings_initial(job):
     p = job.project
     return {"title": job.title, "description": p.description, "issuer_name": p.issuer_name, "issue_date": job.issue_date,
-            "serial_prefix": job.serial_prefix, "serial_start": job.serial_start, "name_pattern": job.name_pattern,
+            "name_pattern": job.name_pattern,
+            "letter_mode": p.letter_mode, "letter_number": p.letter_number, "letter_serial": p.letter_serial,
+            "letter_serial_increment": p.letter_serial_increment,
             "national_col": p.national_col, "personnel_col": p.personnel_col, "lookup_mode": p.lookup_mode,
             "ignore_warnings": p.ignore_warnings}
 
@@ -343,9 +346,12 @@ class StepView(CertMixin, TemplateView):
             for i, m in enumerate(mapping):
                 m["i"] = i
             signer_ids = ctx["tpl"].signer_ids if ctx["tpl"] else set()
+            stamp_ids = ctx["tpl"].stamp_ids if ctx["tpl"] else set()
             ctx.update(templates=tpls, mapping=mapping,
                        tpl_signers=list(cperms.signers_for(self.request.user).filter(pk__in=signer_ids)) if signer_ids else [],
-                       n_signers=cperms.signers_for(self.request.user).filter(is_active=True).count())
+                       tpl_stamps=list(cperms.stamps_for(self.request.user).filter(pk__in=stamp_ids)) if stamp_ids else [],
+                       n_signers=cperms.signers_for(self.request.user).filter(is_active=True).count(),
+                       n_stamps=cperms.stamps_for(self.request.user).filter(is_active=True).count())
         else:
             ctx.update(_preview_ctx(self.request, job, rows))
             ctx.update(form=JobSettingsForm(columns=job.columns, initial=_settings_initial(job)),
@@ -369,9 +375,13 @@ def _back(request, job, default_step=None):
 STEP_FIELDS = {
     "data": ("national_col", "personnel_col", "lookup_mode", "name_pattern", "ignore_warnings"),
     "template": (),
-    "publish": ("title", "description", "issuer_name", "issue_date", "serial_prefix", "serial_start"),
+    "publish": ("title", "description", "issuer_name", "issue_date",
+                "letter_mode", "letter_number", "letter_serial", "letter_serial_increment"),
     "manage": ("title", "description", "issuer_name", "lookup_mode"),
 }
+
+
+CHECKBOX_FIELDS = ("ignore_warnings", "letter_serial_increment")
 
 
 def _step_post_data(job, post, step):
@@ -379,10 +389,11 @@ def _step_post_data(job, post, step):
     base = {k: ("" if v is None else v) for k, v in _settings_initial(job).items()}
     if base.get("issue_date"):
         base["issue_date"] = base["issue_date"].isoformat()
-    if not base.get("ignore_warnings"):
-        base.pop("ignore_warnings", None)
+    for f in CHECKBOX_FIELDS:                 # تیک‌ها: خاموش = اصلاً در فرم نیست
+        if not base.get(f):
+            base.pop(f, None)
     for f in STEP_FIELDS[step]:
-        if f == "ignore_warnings":
+        if f in CHECKBOX_FIELDS:
             base.pop(f, None)
             if post.get(f):
                 base[f] = "on"
@@ -421,7 +432,8 @@ def project_settings(request, pk):
                 chosen[var] = col
     job.update(
         title=cd["title"].strip(), description=cd["description"].strip(), issuer_name=cd["issuer_name"].strip(),
-        issue_date=cd["issue_date"], serial_prefix=cd["serial_prefix"], serial_start=cd["serial_start"],
+        issue_date=cd["issue_date"], letter_mode=cd["letter_mode"], letter_number=cd["letter_number"],
+        letter_serial=cd["letter_serial"], letter_serial_increment=cd["letter_serial_increment"],
         name_pattern=cd["name_pattern"].strip(), column_map=chosen, national_col=cd["national_col"],
         personnel_col=cd["personnel_col"], lookup_mode=cd["lookup_mode"], ignore_warnings=cd["ignore_warnings"])
     _log(request.user, A.UPDATE, job.project, detail="تنظیمات پروژهٔ گواهی")
@@ -540,7 +552,8 @@ def project_activate(request, pk):
             return redirect("certs:step", pk=job.pk, step="publish")
         cd = form.cleaned_data
         job.update(title=cd["title"].strip(), description=cd["description"].strip(), issuer_name=cd["issuer_name"].strip(),
-                   issue_date=cd["issue_date"], serial_prefix=cd["serial_prefix"], serial_start=cd["serial_start"])
+                   issue_date=cd["issue_date"], letter_mode=cd["letter_mode"], letter_number=cd["letter_number"],
+                   letter_serial=cd["letter_serial"], letter_serial_increment=cd["letter_serial_increment"])
     try:
         n = services.activate(job)
     except services.ActivationError as exc:
@@ -791,6 +804,24 @@ def template_duplicate(request, pk):
     return redirect("certs:template_design", pk=copy.pk)
 
 
+@require_POST
+def template_ready(request, pk):
+    """افزودن به «قالب‌های آماده»: نسخهٔ مستقلی از قالب با فقط ثابت‌ها (بدون کادرهای وصل‌شده به اکسل)."""
+    _require_cert_user(request)
+    src = _template_or_404(request, pk)
+    if not cperms.can_edit_template(request.user, src):
+        raise PermissionDenied
+    with src.background.open("rb") as fh:
+        content = ContentFile(fh.read(), name="ready.png" if src.background.name.endswith(".png") else "ready.jpg")
+    copy = CertTemplate(title=f"{src.title} (آماده)"[:150], kind=src.kind, width_px=src.width_px, height_px=src.height_px,
+                        design=dz.strip_excel_elements(src.design), created_by=request.user, is_active=True, is_ready=True)
+    copy.background.save(content.name, content, save=False)
+    copy.save()
+    _log(request.user, A.CREATE, copy, detail=f"قالب آماده از «{src.title}»")
+    messages.success(request, "به قالب‌های آماده اضافه شد (کادرهای اکسل حذف شدند؛ شماره و تاریخ می‌مانند و مقدارشان تازه می‌شود).")
+    return redirect("certs:templates")
+
+
 # ───────────────────────── طراح قالب ─────────────────────────
 def _sample_values(job=None, row=None):
     """مقدارهای نمایشی طراح: ردیف واقعی (اگر کاری انتخاب شده) وگرنه خودِ نام متغیرها."""
@@ -798,8 +829,8 @@ def _sample_values(job=None, row=None):
         v = job.values_for(row.data)
         v.update(services.row_builtin_values(job, row))
         return v
-    return {services.B_SERIAL: services.SAMPLE_SERIAL, services.B_DATE: services.jalali_str(__import__("datetime").date.today()),
-            services.B_TITLE: "عنوان دورهٔ آموزشی"}
+    return {services.B_SERIAL: services.sample_serial(), services.B_DATE: services.jalali_str(__import__("datetime").date.today()),
+            services.B_TITLE: "عنوان دورهٔ آموزشی", services.B_LETTER: "۱۲۳/۴۵۶"}
 
 
 def _designer_job(request, data=None):
@@ -820,25 +851,69 @@ class TemplateDesignView(CertMixin, TemplateView):
         locked = cperms.template_is_locked(tpl)
         editable = cperms.can_edit_template(self.request.user, tpl) and not locked
         samples = {k: rendering.clean_value(v) for k, v in _sample_values(job, row).items()}
-        signers = [{"id": s.pk, "name": s.name, "title": s.title, "img": s.signature.url if s.signature else "",
-                    "stamp": s.stamp.url if s.stamp else ""}
-                   for s in cperms.signers_for(self.request.user).filter(Q(is_active=True) | Q(pk__in=tpl.signer_ids))]
+        signers = [{"id": s.pk, "name": s.name, "title": s.title, "img": s.signature.url if s.signature else ""}
+                   for s in cperms.own_signers_for(self.request.user).filter(Q(is_active=True) | Q(pk__in=tpl.signer_ids))]
+        stamps = [{"id": m.pk, "name": m.name, "img": m.image.url if m.image else ""}
+                  for m in cperms.own_stamps_for(self.request.user).filter(Q(is_active=True) | Q(pk__in=tpl.stamp_ids))]
         initial = {
             "bg": {"url": tpl.background.url, "w": tpl.width_px, "h": tpl.height_px},
             "elements": tpl.design or [],
             "fonts": list_fonts(), "defaultFont": default_family(),
             "builtin": [{"name": k, "hint": v} for k, v in dz.BUILTIN_VARIABLES.items()],
             "columns": job.columns if job else [],
-            "samples": samples, "signers": signers, "readonly": not editable,
+            "samples": samples, "signers": signers, "stamps": stamps, "readonly": not editable,
             "urls": {
                 "save": reverse("certs:template_save", args=[tpl.pk]),
                 "preview": reverse("certs:template_preview", args=[tpl.pk]),
+                "list": reverse("certs:templates"),
+                "stamps": reverse("certs:stamps"),
+                "signers": reverse("certs:signers"),
             },
             "project": job.pk if job else "",
+            "letter": {"mode": job.project.letter_mode, "value": job.project.letter_number, "serial": job.project.letter_serial,
+                       "increment": job.project.letter_serial_increment} if job else None,
+            "issue_date": job.issue_date.isoformat() if job and job.issue_date else "",
+            "ready_url": reverse("certs:template_ready", args=[tpl.pk]),
         }
         ctx.update(tpl=tpl, initial=initial, editable=editable, job=job, no_fonts=not family_names(),
-                   no_signers=not signers, cert_admin=cperms.is_admin(self.request.user), tpl_locked=locked)
+                   no_signers=not signers, no_stamps=not stamps, cert_admin=cperms.is_admin(self.request.user), tpl_locked=locked)
         return ctx
+
+
+def _parse_iso_date(s):
+    import datetime
+    try:
+        return datetime.date.fromisoformat(str(s)[:10])
+    except (TypeError, ValueError):
+        return None
+
+
+def _save_designer_project_fields(request, data):
+    """شمارهٔ نامه و تاریخ صدور در کشوهای طراح، مقدار خود پروژه‌اند (همان فیلدهای مرحلهٔ «تأیید و انتشار»).
+    فقط وقتی طراح از مسیر یک پروژه باز شده و پروژه قفل نیست ذخیره می‌شود؛ طراح مستقل فقط نمونه نشان می‌دهد."""
+    try:
+        job = _designer_job(request, data)
+    except Exception:  # پروژهٔ نامعتبر/دیگران: چیزی ذخیره نمی‌شود
+        return
+    if job is None or job.project.is_locked:
+        return
+    changes = {}
+    letter = data.get("letter")
+    if isinstance(letter, dict):
+        mode = letter.get("mode")
+        if mode in LetterMode.values:
+            value = " ".join(str(letter.get("value", "")).split())[:60]
+            if mode == LetterMode.COLUMN and value not in job.columns:
+                value = ""
+            changes.update(letter_mode=mode, letter_number=value)
+            if mode == LetterMode.FIXED:
+                changes.update(letter_serial=services.clean_letter_serial(letter.get("serial")),
+                               letter_serial_increment=bool(letter.get("increment")))
+    d = _parse_iso_date(data.get("issue_date"))
+    if d:
+        changes["issue_date"] = d
+    if changes:
+        job.update(**changes)
 
 
 @never_cache
@@ -854,12 +929,14 @@ def template_save(request, pk):
     if data is None:
         return _err("درخواست نامعتبر است.")
     allowed = set(cperms.signers_for(request.user).filter(is_active=True).values_list("pk", flat=True)) | tpl.signer_ids
-    elements, error = dz.clean_design(data.get("elements", []), family_names(), default_family(), allowed)
+    allowed_stamps = set(cperms.stamps_for(request.user).filter(is_active=True).values_list("pk", flat=True)) | tpl.stamp_ids
+    elements, error = dz.clean_design(data.get("elements", []), family_names(), default_family(), allowed, allowed_stamps)
     if error:
         return _err(error)
     tpl.design = elements
     tpl.version += 1
     tpl.save(update_fields=["design", "version", "updated_at"])
+    _save_designer_project_fields(request, data)
     _log(request.user, A.UPDATE, tpl, detail=f"طرح قالب ({len(elements)} عنصر)")
     return JsonResponse({"ok": True, "count": len(elements), "elements": elements})
 
@@ -876,23 +953,37 @@ def template_preview(request, pk):
     if data is None:
         return _err("درخواست نامعتبر است.")
     elements, error = dz.clean_design(data.get("elements", []), family_names(), default_family(),
-                                      set(cperms.signers_for(request.user).values_list("pk", flat=True)) | tpl.signer_ids)
+                                      set(cperms.signers_for(request.user).values_list("pk", flat=True)) | tpl.signer_ids,
+                                      set(cperms.stamps_for(request.user).values_list("pk", flat=True)) | tpl.stamp_ids)
     if error:
         return _err(error)
     job = _designer_job(request, data)
     row = job.rows()[0] if job and job.rows() else None
     values = _sample_values(job, row)
+    letter = data.get("letter") if isinstance(data.get("letter"), dict) else None
+    if letter:
+        mode, val = letter.get("mode"), " ".join(str(letter.get("value", "")).split())[:60]
+        if mode == LetterMode.FIXED:   # نمونه: اولین شماره/سریال (با افزایش، گواهی‌های بعدی ۲۲، ۲۳، … می‌شوند)
+            values[services.B_LETTER] = services.letter_text(val, services.clean_letter_serial(letter.get("serial")))
+        elif mode == LetterMode.COLUMN and row is not None and val in (job.columns if job else []):
+            values[services.B_LETTER] = str(row.data.get(val, "")).strip()
+        elif mode == LetterMode.SERIAL:
+            values[services.B_LETTER] = values.get(services.B_SERIAL, services.sample_serial())
+    pd = _parse_iso_date(data.get("issue_date"))
+    if pd:
+        values[services.B_DATE] = services.jalali_str(pd)
     for v in dz.external_variables(elements):  # متغیرهایی که هنوز ذخیره نشده‌اند یا ستونی با آن نام نیست
         values.setdefault(v, v)
     try:
         bg = services.load_background(tpl)
-        assets = services.signer_assets({e.get("signer") for e in elements if e["type"] in ("signature", "stamp")})
+        assets = services.signer_assets({e.get("signer") for e in elements if e["type"] == "signature"})
+        stamps = services.stamp_assets({e.get("stamp") for e in elements if e["type"] == "stamp"})
     except services.TemplateFileError:
         return _err("فایل تصویر قالب پیدا نشد.", 500)
     token = services.make_token(row.name if row else services.SAMPLE_NAME, job.title if job else tpl.title,
-                                services.jalali_str(job.issue_date) if job else "", services.SAMPLE_SERIAL)
+                                services.jalali_str(job.issue_date) if job else "", services.sample_serial())
     img = rendering.render_certificate(bg, elements, values, make_resolver(), assets,
-                                       services.verify_url(token, request), max_width=PREVIEW_WIDTH)
+                                       services.verify_url(token, request), max_width=PREVIEW_WIDTH, stamps=stamps)
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=88)
     resp = HttpResponse(buf.getvalue(), content_type="image/jpeg")
@@ -958,3 +1049,63 @@ class SignerDeleteView(CertMixin, TemplateView):
         _log(request.user, A.PURGE, None, label=name, detail="امضاکننده")
         messages.success(request, f"«{name}» حذف شد.")
         return redirect("certs:signers")
+
+
+# ───────────────────────── مهر و نشان (هر همکار: مال خودش؛ مدیر: همه) ─────────────────────────
+class StampListView(CertMixin, TemplateView):
+    template_name = "certificates/dashboard/stamp_list.html"
+    tab = "stamps"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["stamps"] = cperms.stamps_for(self.request.user).select_related("created_by")
+        return ctx
+
+
+class StampFormView(CertMixin, TemplateView):
+    template_name = "certificates/dashboard/stamp_form.html"
+    tab = "stamps"
+
+    def get_obj(self):
+        pk = self.kwargs.get("pk")
+        return get_object_or_404(cperms.stamps_for(self.request.user), pk=pk) if pk else None
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        obj = self.get_obj()
+        ctx.update(form=kwargs.get("form") or StampForm(instance=obj), obj=obj, is_new=obj is None,
+                   back=_safe_next(self.request, reverse("certs:stamps")))
+        return ctx
+
+    def post(self, request, *args, **kwargs):
+        obj = self.get_obj()
+        form = StampForm(request.POST, request.FILES, instance=obj)
+        if not form.is_valid():
+            return self.render_to_response(self.get_context_data(form=form))
+        saved = form.save(commit=False)
+        if obj is None:
+            saved.created_by = request.user
+        saved.save()
+        _log(request.user, A.CREATE if obj is None else A.UPDATE, saved, detail="مهر و نشان")
+        messages.success(request, "مهر و نشان ذخیره شد.")
+        return redirect(_safe_next(request, reverse("certs:stamps")))
+
+
+class StampDeleteView(CertMixin, TemplateView):
+    template_name = "certificates/dashboard/confirm_delete.html"
+    tab = "stamps"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        obj = get_object_or_404(cperms.stamps_for(self.request.user), pk=self.kwargs["pk"])
+        used = sum(1 for t in CertTemplate.objects.only("design") if obj.pk in t.stamp_ids)
+        ctx.update(obj=obj, kind="stamp", used=used, back=reverse("certs:stamps"))
+        return ctx
+
+    def post(self, request, pk):
+        obj = get_object_or_404(cperms.stamps_for(request.user), pk=pk)
+        name = obj.name
+        obj.delete()
+        _log(request.user, A.PURGE, None, label=name, detail="مهر و نشان")
+        messages.success(request, f"«{name}» حذف شد.")
+        return redirect("certs:stamps")

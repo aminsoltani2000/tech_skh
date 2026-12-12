@@ -5,7 +5,8 @@ from django.contrib.auth import get_user_model
 from apps.core.widgets import JalaliDateInput
 
 from . import excel, images
-from .models import CertTemplate, LookupMode, Signer
+from .models import CertTemplate, LetterMode, LookupMode, Signer, Stamp
+from .services import LETTER_SERIAL_MAX_DIGITS, clean_letter_serial
 
 
 class TemplateForm(forms.ModelForm):
@@ -52,7 +53,6 @@ class SignerForm(forms.ModelForm):
         label="تصویر امضا", required=False,
         help_text="عکس یا اسکن امضا روی کاغذ سفید هم کافی است؛ زمینهٔ سفید خودکار حذف می‌شود. PNG شفاف بهترین نتیجه را می‌دهد.",
     )
-    stamp_file = forms.FileField(label="تصویر مهر (اختیاری)", required=False)
     remove_bg = forms.BooleanField(label="حذف خودکار زمینهٔ سفید", required=False, initial=True)
 
     class Meta:
@@ -65,30 +65,61 @@ class SignerForm(forms.ModelForm):
         self.fields["title"].widget.attrs.update(placeholder="مثلاً مدیرکل آموزش‌وپرورش خراسان جنوبی")
         if not (self.instance and self.instance.pk):
             self.fields["signature_file"].required = True
-        self._sig = self._stamp = None
-
-    def _process(self, name):
-        f = self.cleaned_data.get(name)
-        if not f:
-            return None
-        try:
-            return images.process_signature(f, remove_white=self.cleaned_data.get("remove_bg", True))
-        except images.ImageProblem as exc:
-            self.add_error(name, str(exc))
-            return None
+        self._sig = None
 
     def clean(self):
         data = super().clean()
-        self._sig = self._process("signature_file")
-        self._stamp = self._process("stamp_file")
+        f = data.get("signature_file")
+        if f:
+            try:
+                self._sig = images.process_signature(f, remove_white=data.get("remove_bg", True))
+            except images.ImageProblem as exc:
+                self.add_error("signature_file", str(exc))
         return data
 
     def save(self, commit=True):
         obj = super().save(commit=False)
         if self._sig:
             obj.signature = self._sig
-        if self._stamp:
-            obj.stamp = self._stamp
+        if commit:
+            obj.save()
+        return obj
+
+
+class StampForm(forms.ModelForm):
+    """مهر یا نشان (مثل مهر اداره یا آرم): یک نام + یک تصویر. مثل امضا، زمینهٔ سفید خودکار حذف می‌شود."""
+
+    image_file = forms.FileField(
+        label="تصویر مهر یا نشان", required=False,
+        help_text="عکس یا اسکن مهر روی کاغذ سفید هم کافی است؛ زمینهٔ سفید خودکار حذف می‌شود. PNG شفاف بهترین نتیجه را می‌دهد.",
+    )
+    remove_bg = forms.BooleanField(label="حذف خودکار زمینهٔ سفید", required=False, initial=True)
+
+    class Meta:
+        model = Stamp
+        fields = ["name", "is_active"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["name"].widget.attrs.update(placeholder="مثلاً مهر اداره‌کل یا آرم آموزش‌وپرورش")
+        if not (self.instance and self.instance.pk):
+            self.fields["image_file"].required = True
+        self._img = None
+
+    def clean(self):
+        data = super().clean()
+        f = data.get("image_file")
+        if f:
+            try:
+                self._img = images.process_signature(f, remove_white=data.get("remove_bg", True))
+            except images.ImageProblem as exc:
+                self.add_error("image_file", str(exc))
+        return data
+
+    def save(self, commit=True):
+        obj = super().save(commit=False)
+        if self._img:
+            obj.image = self._img
         if commit:
             obj.save()
         return obj
@@ -150,11 +181,19 @@ class JobSettingsForm(forms.Form):
     issuer_name = forms.CharField(label="نام صادرکننده", max_length=160, required=False,
                                   help_text="در صفحهٔ استعلام QR نمایش داده می‌شود؛ مثلاً «اداره‌کل آموزش‌وپرورش خراسان جنوبی».")
     issue_date = forms.DateField(label="تاریخ صدور", widget=JalaliDateInput())
-    serial_prefix = forms.CharField(
-        label="پیشوند شماره گواهی", max_length=16, required=False,
-        help_text="مثلاً CERT-1405- ؛ شماره‌ها پیشوند + ۰۰۰۱، ۰۰۰۲ و ... می‌شوند.",
+    letter_mode = forms.ChoiceField(label="روش شمارهٔ نامه", choices=LetterMode.choices, required=False, initial=LetterMode.FIXED)
+    letter_number = forms.CharField(
+        label="شماره", max_length=60, required=False,
+        help_text="شمارهٔ نامه؛ مثلاً ۵۵۶۵۷۵. اگر سریال نزنید همین چاپ می‌شود. اگر روش «از ستون اکسل» است، نام ستون را بنویسید.",
     )
-    serial_start = forms.IntegerField(label="شروع شماره‌گذاری", min_value=0, max_value=9_999_999, initial=1)
+    letter_serial = forms.CharField(
+        label="سریال", max_length=LETTER_SERIAL_MAX_DIGITS + 3, required=False,
+        help_text="اختیاری و فقط رقم. اگر بزنید، شمارهٔ نامه به شکل «شماره/سریال» چاپ می‌شود؛ مثلاً ۵۵۶۵۷۵/۲۱.",
+    )
+    letter_serial_increment = forms.BooleanField(
+        label="سریال به ترتیب افزایش یابد", required=False,
+        help_text="گواهی اول ۵۵۶۵۷۵/۲۱، دومی ۵۵۶۵۷۵/۲۲ و همین‌طور ادامه؛ شمارهٔ هر گواهی هنگام فعال‌سازی ثبت می‌شود.",
+    )
     name_pattern = forms.CharField(
         label="الگوی نام صاحب گواهی", max_length=200, required=False,
         help_text="برای فهرست، جستجو و نام فایل‌ها و صفحهٔ استعلام؛ مثلاً {نام} {نام خانوادگی}",
@@ -167,20 +206,35 @@ class JobSettingsForm(forms.Form):
 
     def __init__(self, *args, columns=(), **kwargs):
         super().__init__(*args, **kwargs)
+        self._columns = list(columns)
         choices = [("", "— ندارد —")] + [(c, c) for c in columns]
         self.fields["national_col"].choices = choices
         self.fields["personnel_col"].choices = choices
-        self.fields["serial_prefix"].widget.attrs.update(dir="ltr", placeholder="CERT-1405-")
+        self.fields["letter_number"].widget.attrs.update(dir="ltr")
+        self.fields["letter_serial"].widget.attrs.update(dir="ltr", inputmode="numeric", placeholder="۲۱")
         self.fields["name_pattern"].widget.attrs.update(placeholder="{نام} {نام خانوادگی}")
 
-    def clean_serial_prefix(self):
-        p = self.cleaned_data.get("serial_prefix", "")
-        if p and not all(ch.isascii() and (ch.isalnum() or ch in "-_/") for ch in p):
-            raise forms.ValidationError("پیشوند فقط حروف و ارقام انگلیسی و - _ / می‌تواند باشد.")
-        return p
+    def clean_letter_mode(self):
+        return self.cleaned_data.get("letter_mode") or LetterMode.FIXED
+
+    def clean_letter_number(self):
+        return " ".join(str(self.cleaned_data.get("letter_number", "")).split())
+
+    def clean_letter_serial(self):
+        raw = str(self.cleaned_data.get("letter_serial", "") or "").strip()
+        if not raw:
+            return ""
+        v = clean_letter_serial(raw)
+        if not v:
+            raise forms.ValidationError(f"سریال فقط عدد (حداکثر {LETTER_SERIAL_MAX_DIGITS} رقم) می‌تواند باشد.")
+        return v
 
     def clean(self):
         data = super().clean()
+        if data.get("letter_mode") == LetterMode.COLUMN:
+            col = data.get("letter_number", "")
+            if not col or col not in self._columns:
+                self.add_error("letter_number", "برای روش «از ستون اکسل»، نام یکی از ستون‌های فایل را بنویسید.")
         nat, per = data.get("national_col"), data.get("personnel_col")
         if nat and per and nat == per:
             self.add_error("personnel_col", "کد ملی و شمارهٔ پرسنلی نمی‌توانند یک ستون باشند.")

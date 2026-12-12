@@ -1,7 +1,7 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}تأیید و انتشار — {{ job.title }}{% endblock %}
-{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=6"><script src="{% static 'js/cert-ui.js' %}?v=1" defer></script>{% endblock %}
+{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><script src="{% static 'js/cert-ui.js' %}?v=2" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ {{ job.title }}</p><h1>تأیید و انتشار</h1>
   <p class="muted">تنظیمات صدور را ببینید، نمونهٔ چند نفر را بررسی کنید و پروژه را فعال کنید تا افراد بتوانند گواهی خود را بگیرند.</p></div></div>
@@ -19,8 +19,8 @@
   <form method="post" action="{% url 'certs:project_settings' job.pk %}" class="panel" novalidate>{% csrf_token %}
     <input type="hidden" name="step" value="publish"><input type="hidden" name="next" value="{% url 'certs:step' job.pk 'publish' %}">
     <div class="panel__head"><h2>تنظیمات صدور</h2></div>
-    <div class="two-col cert-fields">{% for f in form %}{% if f.name == 'title' or f.name == 'description' or f.name == 'issuer_name' or f.name == 'issue_date' or f.name == 'serial_prefix' or f.name == 'serial_start' %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
-    {% if pv %}<p class="muted">نمونهٔ شمارهٔ گواهی: <b class="ltr">{{ pv.serial }}</b> — شمارهٔ هر گواهی هنگام فعال‌سازی ثبت و دیگر تغییر نمی‌کند.</p>{% endif %}
+    <div class="two-col cert-fields">{% for f in form %}{% if f.name == 'title' or f.name == 'description' or f.name == 'issuer_name' or f.name == 'issue_date' or f.name == 'letter_mode' or f.name == 'letter_number' or f.name == 'letter_serial' or f.name == 'letter_serial_increment' %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
+    {% if pv %}<p class="muted">شمارهٔ گواهی خودکار است (پیشوند از سال شمسی + عدد ترتیبی). نمونه: <b class="ltr">{{ pv.serial }}</b>{% if pv_letter %} · شمارهٔ نامه: <b class="ltr">{{ pv_letter }}</b>{% endif %} — شمارهٔ هر گواهی هنگام فعال‌سازی ثبت می‌شود و دیگر تغییر نمی‌کند.</p>{% endif %}
     <div class="form-actions"><button class="btn btn--ghost" type="submit"><svg class="ico"><use href="#d-save"/></svg>ذخیرهٔ تنظیمات</button></div>
 
     <div class="panel__head"><h2>فعال‌سازی و انتشار</h2></div>
