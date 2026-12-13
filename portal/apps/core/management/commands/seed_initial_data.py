@@ -81,8 +81,8 @@ NEWS_CATEGORIES = ["اطلاعیه", "خبر آموزشی", "فراخوان", "�
 MAIN_MENU = [
     # (عنوان، نشانی، زیرمنوها) — «درباره ما» و «ارتباط با ما» در پابرگ هستند، نه منوی بالا
     ("صفحه اصلی", "/", ()), ("اخبار و رویدادها", "/news/", ()), ("آموزش معلمان", "/teacher-resources/", ()),
-    ("وبینارها", "/webinars/", ()), ("دبیرخانه‌ها و گروه‌ها", "/organizations/", ()),
-    ("سؤالات و محتوا", "#", (("بانک سؤالات", "/question-bank/"), ("تولید محتوا", "/educational-content/"))),
+    ("دبیرخانه‌ها و گروه‌ها", "/organizations/", ()),
+    ("بانک سوال و محتوا", "#", (("بانک سؤالات", "/question-bank/"), ("محتوای آموزشی", "/educational-content/"))),
     ("جشنواره‌ها و فراخوان‌ها", "/festivals/", ()), ("دریافت گواهی", "/certificates/my/", ()),
 ]
 
@@ -145,13 +145,17 @@ class Command(BaseCommand):
             for ki, (ktitle, kurl) in enumerate(kids):
                 MenuItem.objects.get_or_create(
                     menu=menu, parent=parent, title=ktitle, defaults={"url": kurl, "order": ki})
-        # زیرمنوی مقاطع زیر «آموزش معلمان» (با هاور روی منو باز می‌شود)
+        # زیرمنوی «آموزش معلمان»: مقاطع، و بعد از یک خط جداکننده «وبینارها» (با هاور روی منو باز می‌شود)
         teachers = MenuItem.objects.filter(menu=menu, title="آموزش معلمان", parent__isnull=True).first()
         if teachers:
+            si = -1
             for si, stage in enumerate(Stage.objects.filter(is_active=True).order_by("order", "name")):
                 MenuItem.objects.get_or_create(
                     menu=menu, parent=teachers, title=stage.name,
                     defaults={"url": f"{teachers.url}?stage={stage.slug}", "order": si})
+            MenuItem.objects.get_or_create(
+                menu=menu, parent=teachers, title="وبینارها",
+                defaults={"url": "/webinars/", "order": si + 1, "separator_before": si >= 0})
 
         AcademicYear.objects.get_or_create(start_year=1405, defaults={"is_current": True})
 

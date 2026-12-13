@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 {% load static core_tags %}
+{% block body_class %}home{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/home.css' %}?v=3">{% endblock %}
 {% block main %}
 <div class="wrap">
 {% include "core/_messages.html" %}
@@ -47,13 +49,13 @@
 {# ─────────── دریافت گواهی (سراسری، با کد ملی یا شمارهٔ پرسنلی) ─────────── #}
 <section class="cert-cta" aria-labelledby="cert-cta-title">
   <div class="cert-cta__main">
-    <span class="quick__ico"><svg class="ico" aria-hidden="true"><use href="#i-award"/></svg></span>
+    {% include "certificates/public/_cert_art.html" %}
     <div>
       <h2 class="cert-cta__title" id="cert-cta-title">دریافت گواهی</h2>
       <p class="cert-cta__text">با وارد کردن کد ملی یا شمارهٔ پرسنلی، همهٔ گواهی‌ها و تقدیرنامه‌های خود را ببینید و دانلود کنید.</p>
     </div>
   </div>
-  <a class="btn btn--accent" href="{% url 'certificates:my' %}">گواهی‌های من <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
+  <a class="btn btn--accent" href="{% url 'certificates:my' %}">دریافت گواهی‌ها <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></a>
 </section>
 
 {# ─────────── دسترسی سریع ─────────── #}
@@ -138,7 +140,7 @@
       <p style="margin-top:18px">{{ about_lead }}</p>
       <a class="btn btn--light" href="{% url 'core:about' %}">دربارهٔ ما</a>
     </div>
-    <div class="stats">{% for label, count in stats %}<div class="stat"><b>{{ count|fa_digits }}</b><span>{{ label }}</span></div>{% endfor %}</div>
+    <div class="stats">{% for label, count in stats %}<div class="stat"><b data-to="{{ count }}">{{ count|fa_digits }}</b><span>{{ label }}</span></div>{% endfor %}</div>
   </div>
 </section>
 
@@ -158,4 +160,5 @@
 </section>
 </div>
 {% endif %}
+<script src="{% static 'js/home.js' %}?v=1" defer></script>
 {% endblock %}

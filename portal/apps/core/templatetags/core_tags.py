@@ -113,11 +113,24 @@ def menu(context, key):
         base = url.split("?", 1)[0]
         return path == "/" if base == "/" else path.startswith(base)
 
+    def section(url):
+        """بخش یک نشانی (بدون query)؛ برای «#» و نشانی بیرونی خالی است."""
+        base = url.split("?", 1)[0]
+        return base if base.startswith("/") and base != "/" else ""
+
     visible = []
     for n in tree:
         if n["item"].visibility not in levels:
             continue
-        kids = [{"item": c, "active": c.url == full} for c in n["children"] if c.visibility in levels]
+        parent_section = section(n["item"].url)
+        kids = []
+        for c in n["children"]:
+            if c.visibility not in levels:
+                continue
+            # زیرمنو با بخش مستقل (مثل وبینارها زیر آموزش معلمان) در همهٔ صفحه‌های آن بخش فعال است؛
+            # زیرمنوهای هم‌بخش با والد (مقاطع) فقط با نشانی دقیق.
+            own = section(c.url)
+            kids.append({"item": c, "active": c.url == full or (bool(own) and own != parent_section and path.startswith(own))})
         visible.append({"item": n["item"], "children": kids,
                         "active": active(n["item"].url) or any(k["active"] for k in kids)})
     return {"nodes": visible}

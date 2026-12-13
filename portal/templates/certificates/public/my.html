@@ -1,18 +1,24 @@
 {% extends "base.html" %}
 {% load static core_tags %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/cert-public.css' %}?v=1">{% endblock %}
 {% block main %}
-<section class="page-head"><div class="wrap"><h1>گواهی‌های من</h1><p class="muted">همهٔ گواهی‌ها و تقدیرنامه‌های شما در یک‌جا</p></div></section>
-<section class="section"><div class="wrap">
-  <div class="verify" style="border-top-color:#1479a0">
-    <p class="verify__lead">{% if allow_personnel %}کد ملی یا شمارهٔ پرسنلی{% else %}کد ملی{% endif %} خود را وارد کنید تا همهٔ گواهی‌هایی که برای شما صادر شده است نمایش داده شود؛ می‌توانید هر کدام را ببینید و دانلود کنید، یا همه را یک‌جا در قالب ZIP بگیرید.</p>
-    {% if error %}<div class="alert alert--error" role="alert">{{ error }}</div>{% endif %}
-    <form method="post" novalidate>{% csrf_token %}
-      <p><label for="code">{% if allow_personnel %}کد ملی یا شمارهٔ پرسنلی{% else %}کد ملی{% endif %}</label>
-        <input id="code" name="code" class="ltr" inputmode="numeric" autocomplete="off" maxlength="64" required autofocus style="width:100%;text-align:center;font-size:1.2rem"></p>
-      <button class="btn" type="submit">نمایش گواهی‌های من</button>
+<section class="cm-hero"><div class="wrap">
+  <div class="cm-card">
+    {% include "certificates/public/_cert_art.html" %}
+    <h1 class="cm-title">دریافت گواهی</h1>
+    <p class="cm-lead">{% if allow_personnel %}کد ملی یا شمارهٔ پرسنلی{% else %}کد ملی{% endif %} خود را وارد کنید تا گواهی‌ها و تقدیرنامه‌های شما نمایش داده شود؛ هر کدام را می‌توانید ببینید و دانلود کنید.</p>
+    {% if error %}<div class="cm-alert" role="alert">{{ error }}</div>{% endif %}
+    <form method="post" novalidate class="cm-form">{% csrf_token %}
+      <div>
+        <label for="code" class="cm-label">{% if allow_personnel %}کد ملی یا شمارهٔ پرسنلی{% else %}کد ملی{% endif %}</label>
+        <div class="cm-field">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="11" r="2.2"/><path d="M6 16c.5-1.6 1.7-2.4 3-2.4s2.5.8 3 2.4M14.5 10h4M14.5 13.5h3"/></svg>
+          <input id="code" name="code" class="ltr" inputmode="numeric" autocomplete="off" maxlength="64" required autofocus placeholder="۰۰۰۰۰۰۰۰۰۰">
+        </div>
+      </div>
+      <button class="btn btn--accent cm-submit" type="submit">نمایش گواهی‌های من <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></button>
     </form>
-    <p class="muted">اطلاعات شما فقط برای یافتن گواهی استفاده می‌شود و ذخیره نمی‌شود.</p>
+    <p class="cm-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>اطلاعات شما فقط برای یافتن گواهی استفاده می‌شود و ذخیره نمی‌شود.</span></p>
   </div>
 </div></section>
 {% endblock %}

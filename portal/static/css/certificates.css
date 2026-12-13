@@ -129,22 +129,6 @@ a.wz__link:hover{background:var(--tint,#f3f8fb)}
 .cert-col--id{background:#e8f4f9;border-color:var(--primary,#187c9e);font-weight:700}
 .kpis .kpi{min-width:0}
 
-/* ───── «گواهی‌های من» (صفحهٔ سراسری دریافت) ───── */
-.my-bar{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;justify-content:space-between;background:#fff;box-shadow:0 0 14px rgba(0,0,0,.12);padding:14px 18px;margin-bottom:18px}
-.my-bar__count{margin:0;font-size:1.05rem}
-.my-bar__actions{display:flex;flex-wrap:wrap;gap:8px}
-.my-grid{list-style:none;margin:0 0 16px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:18px}
-.my-card{background:#fff;box-shadow:0 0 14px rgba(0,0,0,.12);display:flex;flex-direction:column;min-width:0}
-.my-card__img{display:block;background:#eef1f4;aspect-ratio:1.414/1;overflow:hidden}
-.my-card__img img{width:100%;height:100%;object-fit:cover;display:block;background:#fff}
-.my-card__img--bad{display:grid;place-items:center;color:#b3261e;font-weight:800;font-size:1.2rem}
-.my-card__body{padding:12px 14px 14px;display:grid;gap:6px;align-content:start}
-.my-card__body h2{margin:0;font-size:1.05rem;line-height:1.7;overflow-wrap:anywhere}
-.my-card__body p{margin:0}
-.my-card__actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
-.my-card--bad{border-top:4px solid #b3261e}
-@media (max-width:520px){.my-bar__actions .btn{flex:1 1 100%;text-align:center}.my-grid{grid-template-columns:1fr}}
-
 /* ═════════════ ظاهر تازهٔ بخش گواهی (v4) — فقط نمایش؛ منطق و ساختار فرم‌ها دست‌نخورده ═════════════ */
 
 /* ── دکمه‌ها: هم‌قد، بی‌کادر، نرم ── */

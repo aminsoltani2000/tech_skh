@@ -3,7 +3,7 @@
   <a href="{{ n.item.url }}"{% if n.active %} aria-current="page"{% endif %}{% if n.item.open_in_new_tab %} target="_blank" rel="noopener"{% endif %}>{{ n.item.title }}</a>
   {% if n.children %}
   <button class="sub-toggle" type="button" aria-expanded="false" aria-label="زیرمنوی {{ n.item.title }}"><svg class="ico" aria-hidden="true"><use href="#i-down"/></svg></button>
-  <ul class="sub">{% for c in n.children %}<li><a href="{{ c.item.url }}"{% if c.active %} aria-current="page"{% endif %}{% if c.item.open_in_new_tab %} target="_blank" rel="noopener"{% endif %}>{{ c.item.title }}</a></li>{% endfor %}</ul>
+  <ul class="sub">{% for c in n.children %}<li{% if c.item.separator_before %} class="sub-sep"{% endif %}><a href="{{ c.item.url }}"{% if c.active %} aria-current="page"{% endif %}{% if c.item.open_in_new_tab %} target="_blank" rel="noopener"{% endif %}>{{ c.item.title }}</a></li>{% endfor %}</ul>
   {% endif %}
 </li>{% endfor %}
 </ul></div></nav>

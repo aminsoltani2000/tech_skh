@@ -34,6 +34,10 @@ class MenuItem(models.Model):
     open_in_new_tab = models.BooleanField("باز شدن در تب جدید", default=False)
     visibility = visibility_field()
     is_active = models.BooleanField("فعال", default=True)
+    separator_before = models.BooleanField(
+        "خط جداکننده بالای این آیتم", default=False,
+        help_text="فقط برای زیرمنوها: یک خط، این آیتم را از آیتم‌های بالاترش جدا می‌کند.",
+    )
 
     class Meta:
         verbose_name = "آیتم منو"

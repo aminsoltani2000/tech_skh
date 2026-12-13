@@ -111,7 +111,7 @@ class AcademicYearAdmin(admin.ModelAdmin):
 class MenuItemInline(admin.TabularInline):
     model = MenuItem
     extra = 0
-    fields = ("title", "url", "parent", "order", "open_in_new_tab", "visibility", "is_active")
+    fields = ("title", "url", "parent", "order", "separator_before", "open_in_new_tab", "visibility", "is_active")
 
 
 @admin.register(Menu)
