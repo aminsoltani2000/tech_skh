@@ -1,0 +1,18 @@
+{% load core_tags %}
+<article class="post post--res">
+  <div class="post__media">
+    <a class="post__link" href="{{ obj.get_absolute_url }}" tabindex="-1" aria-hidden="true">
+      {% if obj.cover_image %}<img src="{{ obj.cover_image.url }}" alt="" width="1200" height="750" loading="lazy" decoding="async">{% else %}<span class="post__ph"><svg class="ico"><use href="#i-book"/></svg></span>{% endif %}
+    </a>
+    <div class="post__badges"><span class="badge">{{ obj.get_resource_kind_display }}</span></div>
+  </div>
+  <div class="post__body">
+    <h3 class="post__title"><a href="{{ obj.get_absolute_url }}">{{ obj.title }}</a></h3>
+    {% include "core/public/_classification.html" %}
+    {% if obj.summary %}<p class="post__text">{{ obj.summary|truncatechars:110 }}</p>{% endif %}
+    <div class="post__meta post__meta--foot">
+      <span><svg class="ico"><use href="#i-calendar"/></svg>{{ obj.published_at|jdate }}</span>
+      {% include "core/public/_stats.html" %}
+    </div>
+  </div>
+</article>

@@ -8,7 +8,16 @@
 {% else %}
 <div class="fld fld--{{ f.widget_type }}{% if f.errors %} has-error{% endif %}" data-field="{{ f.name }}">
   <label for="{{ f.id_for_label }}">{{ f.label }}{% if f.field.required %}<i class="req" title="الزامی">*</i>{% endif %}</label>
-  {{ f }}
+  {% if f.widget_type == "clearablefileinput" %}
+    {% if f.value and f.value.url %}
+    <div class="curfile">
+      {% if f.value.url|lower|slice:"-4:" == ".jpg" or f.value.url|lower|slice:"-5:" == ".jpeg" or f.value.url|lower|slice:"-4:" == ".png" or f.value.url|lower|slice:"-5:" == ".webp" or f.value.url|lower|slice:"-4:" == ".gif" %}<img src="{{ f.value.url }}" alt="" loading="lazy">{% else %}<span class="curfile__ico"><svg class="ico"><use href="#d-file"/></svg></span>{% endif %}
+      <span class="curfile__txt"><small>فایل فعلی</small><a href="{{ f.value.url }}" target="_blank" rel="noopener">مشاهده / دریافت</a></span>
+      {% if not f.field.required %}<label class="curfile__del"><input type="checkbox" name="{{ f.html_name }}-clear" id="{{ f.html_name }}-clear_id"> حذف</label>{% endif %}
+    </div>
+    {% endif %}
+    <input type="file" name="{{ f.html_name }}" id="{{ f.id_for_label }}"{% if f.field.widget.attrs.accept %} accept="{{ f.field.widget.attrs.accept }}"{% endif %}{% if f.field.widget.attrs.multiple %} multiple{% endif %}>
+  {% else %}{{ f }}{% endif %}
   {% if f.help_text %}<small class="help">{{ f.help_text }}</small>{% endif %}
   {% for e in f.errors %}<small class="err">{{ e }}</small>{% endfor %}
 </div>

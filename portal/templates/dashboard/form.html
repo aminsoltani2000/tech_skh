@@ -23,48 +23,44 @@
   {% if form.non_field_errors %}<div class="alert alert--error" role="alert"><span>{{ form.non_field_errors }}</span></div>{% endif %}
   {% include "dashboard/_errors.html" %}
 
-  <div class="editor__cols">
-    <div class="editor__main">
-      <section class="panel">
-        {% for f in main_fields %}{% include "dashboard/_field.html" %}{% endfor %}
-      </section>
+  <div class="editor__one">
+    <section class="panel panel--main">
+      {% for f in main_fields %}{% include "dashboard/_field.html" %}{% endfor %}
+    </section>
 
-      {% for b in formset_blocks %}
-      <section class="panel" data-formset="{{ b.name }}" id="fs-{{ b.name }}">
-        <div class="panel__head"><h2>{{ b.title }}</h2>{% if b.hint %}<small class="muted">{{ b.hint }}</small>{% endif %}</div>
-        {{ b.fs.management_form }}
-        {% if b.fs.non_form_errors %}<div class="alert alert--error"><span>{{ b.fs.non_form_errors }}</span></div>{% endif %}
-        <div class="fs-rows" data-formset-rows>
-          {% for f in b.fs %}
-          <div class="fs-row">
-            {% if f.instance.pk and f.instance.file %}<div class="fs-row__cur">
-              {% if f.instance.kind == "image" %}<img src="{{ f.instance.file.url }}" alt="" loading="lazy">{% else %}<svg class="ico"><use href="#d-file"/></svg>{% endif %}
-              <a href="{{ f.instance.file.url }}" target="_blank" rel="noopener">{{ f.instance.original_name|default:"مشاهدهٔ فایل" }}</a></div>{% endif %}
-            {% include "dashboard/_fs_row.html" with row=f %}
-          </div>
-          {% endfor %}
-        </div>
-        <template><div class="fs-row">{% include "dashboard/_fs_row.html" with row=b.fs.empty_form %}</div></template>
-        <button type="button" class="btn btn--ghost btn--sm" data-formset-add hidden><svg class="ico"><use href="#d-plus"/></svg>{{ b.add_label|default:"افزودن ردیف" }}</button>
-      </section>
-      {% endfor %}
-    </div>
+    {% for b in formset_blocks %}
+    <section class="panel" data-formset="{{ b.name }}" id="fs-{{ b.name }}">
+      <div class="panel__head"><h2>{{ b.title }}</h2>{% if b.hint %}<small class="muted">{{ b.hint }}</small>{% endif %}</div>
+      {{ b.fs.management_form }}
+      {% if b.fs.non_form_errors %}<div class="alert alert--error"><span>{{ b.fs.non_form_errors }}</span></div>{% endif %}
+      <div class="fs-rows" data-formset-rows>
+        {% for f in b.fs %}
+        <div class="fs-row">{% include "dashboard/_fs_row.html" with row=f %}</div>
+        {% endfor %}
+      </div>
+      <template><div class="fs-row">{% include "dashboard/_fs_row.html" with row=b.fs.empty_form %}</div></template>
+      <button type="button" class="btn btn--ghost btn--sm" data-formset-add hidden><svg class="ico"><use href="#d-plus"/></svg>{{ b.add_label|default:"افزودن ردیف" }}</button>
+    </section>
+    {% endfor %}
 
-    <aside class="editor__side">
-      {% for g in side_groups %}
-      {% if g.collapsible %}
-      <details class="panel panel--side panel--fold"{% if g.open %} open{% endif %}>
-        <summary><h3>{{ g.title }}</h3><small class="muted">تنظیمات پیشرفته</small></summary>
-        {% for f in g.fields %}{% include "dashboard/_field.html" %}{% endfor %}
-      </details>
-      {% else %}
-      <section class="panel panel--side">
-        <div class="panel__head"><h3>{{ g.title }}</h3></div>
-        {% for f in g.fields %}{% include "dashboard/_field.html" %}{% endfor %}
-      </section>
-      {% endif %}
-      {% endfor %}
-    </aside>
+    {% if more_groups %}
+    <details class="more" data-more{% if more_open %} open{% endif %}>
+      <summary class="more__sum"{% if more_summary %} title="وضعیت: {{ more_summary }}"{% endif %}>
+        <span class="more__btn">
+          <span class="more__label">تنظیمات بیشتر</span>
+          <span class="more__arrows" aria-hidden="true"><i></i><i></i><i></i></span>
+        </span>
+      </summary>
+      <div class="more__body">
+        {% for g in more_groups %}
+        <section class="more__grp">
+          <h3>{{ g.title }}</h3>
+          {% for f in g.fields %}{% include "dashboard/_field.html" %}{% endfor %}
+        </section>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
   </div>
 
   <div class="upbar" data-upbar hidden role="status" aria-live="polite">

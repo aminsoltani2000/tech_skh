@@ -26,13 +26,13 @@
 </div>
 
 <section class="band band--dark section"><div class="wrap">
-  <div class="section__head"><h2 class="section__title">پرتال در یک نگاه</h2></div>
+  <div class="section__head"><h2 class="section__title">پورتال در یک نگاه</h2></div>
   <div class="stats">{% load core_tags %}{% for label, count in stats %}<div class="stat"><b>{{ count|fa_digits }}</b><span>{{ label }}</span></div>{% endfor %}</div>
 </div></section>
 
 <section class="band band--primary"><div class="wrap cta">
   <h2>پرسش یا پیشنهادی دارید؟</h2>
-  <p>نظرات و پیشنهادهای شما به بهتر شدن پرتال کمک می‌کند.</p>
+  <p>نظرات و پیشنهادهای شما به بهتر شدن پورتال کمک می‌کند.</p>
   <a class="btn btn--accent" href="{% url 'contact:form' %}">ارتباط با ما</a>
 </div></section>
 {% endblock %}

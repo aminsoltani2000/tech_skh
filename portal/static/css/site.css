@@ -1,4 +1,4 @@
-/* ═════════════════ پرتال خراسان جنوبی — استایل پایه (RTL) ═════════════════
+/* ═════════════════ پورتال خراسان جنوبی — استایل پایه (RTL) ═════════════════
    اصول: لبه‌های تیز، سایهٔ ظریف و یکنواخت دور کادرها، رنگ تخت (بدون گرادیان تزئینی)،
    عنوان‌ها وسط‌چین، حرکت‌های کم و مفید. رنگ‌های برند از config/site_config.py (theme). */
 @font-face{font-family:"Vazirmatn";src:url("../fonts/Vazirmatn.woff2") format("woff2");font-weight:100 900;font-display:swap}
@@ -45,6 +45,8 @@ p{margin:0 0 1em}
 .site-header .wrap{display:flex;align-items:center;gap:18px;min-height:74px}
 .brand{display:flex;align-items:center;gap:12px;color:var(--ink);min-width:0}
 .brand:hover{color:var(--ink)}
+.emblem{display:inline-flex;flex:none}
+.emblem img{object-fit:contain}
 .brand img{width:46px;height:46px;flex:none}
 .brand__title{font-weight:800;font-size:1.08rem;line-height:1.4}
 .brand__sub{display:block;font-weight:400;font-size:.78rem;color:var(--ink-3)}
@@ -204,11 +206,15 @@ html.js .filters-panel:not(.is-open){display:none}
 .quick a:hover{box-shadow:var(--shadow-hover);border-bottom-color:var(--accent);color:var(--link-hover)}
 .quick__ico{width:52px;height:52px;display:grid;place-items:center;background:var(--tint);color:var(--primary-text)}
 .quick__ico .ico{width:26px;height:26px}
-.cert-cta{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px 24px;background:var(--surface);box-shadow:var(--shadow);border-inline-start:5px solid var(--accent);padding:18px 22px;margin:0 0 var(--gap)}
-.cert-cta__main{display:flex;align-items:center;gap:16px;min-width:0}
-.cert-cta__title{margin:0 0 2px;font-size:1.15rem}
-.cert-cta__text{margin:0;color:var(--ink-2,#445);line-height:1.8}
-@media (max-width:640px){.cert-cta{padding:16px}.cert-cta>.btn{width:100%;justify-content:center;text-align:center}}
+.cert-cta{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px 28px;background:linear-gradient(to left,var(--tint),var(--surface) 70%);box-shadow:var(--shadow);border-inline-start:5px solid var(--accent);padding:24px 28px;margin:clamp(28px,4vw,44px) 0 0}
+.cert-cta::after{content:"";position:absolute;inset-inline-end:-46px;top:-46px;width:150px;height:150px;border-radius:50%;background:var(--accent);opacity:.09;pointer-events:none}
+.cert-cta__main{display:flex;align-items:center;gap:18px;min-width:0;position:relative;z-index:1}
+.cert-cta__main .quick__ico{flex:none;width:62px;height:62px;background:var(--accent);color:#fff;box-shadow:0 6px 16px rgba(233,162,59,.35)}
+.cert-cta__main .quick__ico .ico{width:30px;height:30px}
+.cert-cta__title{margin:0 0 4px;font-size:1.25rem}
+.cert-cta__text{margin:0;color:var(--ink-2,#445);line-height:1.9;max-width:62ch}
+.cert-cta>.btn{position:relative;z-index:1;padding-inline:26px}
+@media (max-width:640px){.cert-cta{padding:18px 16px;margin-top:24px}.cert-cta__main{align-items:flex-start;gap:12px}.cert-cta__main .quick__ico{width:48px;height:48px}.cert-cta__main .quick__ico .ico{width:24px;height:24px}.cert-cta>.btn{width:100%;justify-content:center;text-align:center}}
 
 /* ───── نوار آمار + معرفی ───── */
 .band{padding-block:48px}
@@ -766,3 +772,15 @@ p,.post__text,.page-lead,.intro p{text-wrap:pretty}
 /* پیش‌نمایش پیش از انتشار: نوار هشدار و ناوبری چسبان روی هم نیفتند؛ نوار پایین موبایل هم با آن تداخلی ندارد */
 @media (min-width:821px){.preview-bar~.main-nav{top:42px}}
 html[data-theme="dark"] .preview-bar{background:#3a2c12;color:#f0b95a}
+/* نشان جمهوری اسلامی (مشکی): روی زمینهٔ تیره سفید می‌شود */
+.footer-brand .emblem img,html[data-theme="dark"] picture.emblem img{filter:invert(1)}
+
+/* ── طبقه‌بندی آموزشی و آمار بازدید/دریافت (بانک سؤالات و محتوای آموزشی) ── */
+.cls{display:flex;flex-wrap:wrap;gap:4px 0;list-style:none;margin:0;padding:0;font-size:.82rem;color:var(--ink-2)}
+.cls li+li::before{content:"·";margin-inline:7px;color:var(--ink-3)}
+.cls li:first-child{color:var(--primary-text);font-weight:600}
+.stat{display:inline-flex;align-items:center;gap:4px}
+.stat .ico{width:15px;height:15px}
+.post__meta--foot{margin-top:auto;padding-top:8px;border-top:1px solid var(--line);justify-content:space-between}
+.post__badges--static{position:static;margin-bottom:2px}
+.post--q .post__badges .badge{box-shadow:none;background:var(--tint);}

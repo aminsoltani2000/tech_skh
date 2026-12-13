@@ -49,7 +49,7 @@ PEOPLE = [
 PARAGRAPHS = [
     "توسعهٔ مهارت‌های دیجیتال معلمان یکی از محورهای اصلی برنامه‌های امسال اداره است. هدف این است که دبیران بتوانند با ابزارهای ساده و در دسترس، تجربهٔ یادگیری کلاس را غنی‌تر کنند.",
     "در این برنامه، نمونه‌های عملی از کلاس‌های واقعی ارائه می‌شود و شرکت‌کنندگان می‌توانند تجربه‌های خود را با همکاران دیگر در استان به اشتراک بگذارند.",
-    "فایل‌های تکمیلی، اسلایدها و پیوند ضبط جلسه پس از پایان برنامه در همین پرتال قرار می‌گیرد. برای پرسش‌ها می‌توانید از بخش «ارتباط با ما» استفاده کنید.",
+    "فایل‌های تکمیلی، اسلایدها و پیوند ضبط جلسه پس از پایان برنامه در همین پورتال قرار می‌گیرد. برای پرسش‌ها می‌توانید از بخش «ارتباط با ما» استفاده کنید.",
     "گروه‌های آموزشی استان در طول سال تحصیلی گزارش فعالیت‌های خود را ثبت می‌کنند تا نمونه‌های موفق شناسایی و در سطح استان معرفی شوند.",
 ]
 
@@ -212,7 +212,7 @@ class Command(BaseCommand):
             ("online-exam-tools", "معرفی ابزارهای رایگان طراحی آزمون آنلاین", "educational-news", P.NORMAL, False, False, 8, ["senior-high-physics"], []),
             ("teaching-patterns-results", "اعلام نتایج جشنوارهٔ الگوهای برتر تدریس", "festival-news", P.IMPORTANT, False, False, 10, [], ["lesson-study"]),
             ("physics-group-plan", "برنامهٔ گروه فیزیک برای نیم‌سال دوم", "group-news", P.NORMAL, False, False, 12, ["senior-high-physics"], []),
-            ("question-bank-guide", "راهنمای استفاده از بانک سؤالات پرتال", "announcements", P.NORMAL, False, False, 14, [], []),
+            ("question-bank-guide", "راهنمای استفاده از بانک سؤالات پورتال", "announcements", P.NORMAL, False, False, 14, [], []),
             ("weekly-calendar", "تقویم آموزشی و رویدادهای هفتهٔ آینده", "announcements", P.NORMAL, False, False, 15, [], []),
             ("digital-safety-guide", "راهنمای ایمنی فضای مجازی برای دانش‌آموزان", "educational-news", P.NORMAL, False, False, 16, [], []),
             ("science-lab-reopening", "آغاز به‌کار آزمایشگاه‌های علوم مدارس منتخب", "group-news", P.NORMAL, False, False, 18, ["junior-high-science"], []),
@@ -335,7 +335,7 @@ class Command(BaseCommand):
             if not course:
                 continue
             q = Question.objects.create(
-                text=f"<p>{text}</p>", question_type=QuestionType.MULTIPLE_CHOICE, difficulty=diff, course=course, grade=grade,
+                title=f"نمونه سؤال {course.name} {grade.name} — {i + 1}", summary=text[:120], text=f"<p>{text}</p>", question_type=QuestionType.MULTIPLE_CHOICE, difficulty=diff, course=course, grade=grade,
                 answer=f"<p>{answer}</p>", source=DEMO_NOTE, author=self.people[1], score="1", estimated_minutes=2,
                 **self.base(i + 1),
             )
@@ -379,9 +379,9 @@ class Command(BaseCommand):
     # ───────────── بنرها و سامانه‌ها ─────────────
     def make_banners_and_systems(self):
         banners = [
-            ("[نمونه] خوش آمدید به پرتال", "اخبار، آموزش و گروه‌های آموزشی استان در یک‌جا", "/news/", "مشاهدهٔ اخبار"),
+            ("[نمونه] خوش آمدید به پورتال", "اخبار، آموزش و گروه‌های آموزشی استان در یک‌جا", "/news/", "مشاهدهٔ اخبار"),
             ("[نمونه] ثبت‌نام دورهٔ هوش مصنوعی", "ویژهٔ دبیران متوسطه اول و دوم", "/webinars/", "وبینارها"),
-            ("[نمونه] بانک سؤالات پرتال", "سؤال‌های طبقه‌بندی‌شده بر اساس درس و پایه", "/question-bank/", "ورود به بانک"),
+            ("[نمونه] بانک سؤالات پورتال", "سؤال‌های طبقه‌بندی‌شده بر اساس درس و پایه", "/question-bank/", "ورود به بانک"),
         ]
         for i, (title, sub, link, btn) in enumerate(banners):
             b, _ = Banner.objects.get_or_create(

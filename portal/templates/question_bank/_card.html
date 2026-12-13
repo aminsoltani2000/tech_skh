@@ -1,0 +1,15 @@
+{% load core_tags %}
+<article class="post post--q">
+  <div class="post__body">
+    <div class="post__badges post__badges--static">
+      {% if obj.file_ext %}<span class="badge">فایل {{ obj.file_ext }}</span>{% endif %}
+    </div>
+    <h3 class="post__title"><a href="{{ obj.get_absolute_url }}">{{ obj.title }}</a></h3>
+    {% include "core/public/_classification.html" %}
+    {% if obj.summary %}<p class="post__text">{{ obj.summary|truncatechars:110 }}</p>{% endif %}
+    <div class="post__meta post__meta--foot">
+      <span><svg class="ico"><use href="#i-calendar"/></svg>{{ obj.created_at|jdate }}</span>
+      {% include "core/public/_stats.html" %}
+    </div>
+  </div>
+</article>

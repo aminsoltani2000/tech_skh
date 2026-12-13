@@ -7,6 +7,7 @@ arabic-reshaper وصل و با python-bidi به ترتیب بصری می‌رو�
 فونت/اندازه/رنگ/بولد/زیرخط خودش را داشته باشد (متن غنی ساده)، و عبارت‌های لاتین پشت‌سرهم (مثل KH-1405)
 با ترتیب چپ‌به‌راستِ درست کنار متن فارسی می‌نشینند.
 """
+import math
 import re
 import unicodedata
 
@@ -72,6 +73,11 @@ def _is_ltr(word: str) -> bool:
     return bool(_LATIN_CH.search(word)) and not _ARABIC_CH.search(word)
 
 
+def _has_rtl_letter(word: str) -> bool:
+    """حرف فارسی/عربی دارد؟ (ارقام فارسی حساب نمی‌شوند؛ آن‌ها در بند LTR مثل عدد لاتین رفتار می‌کنند)"""
+    return any(c.isalpha() and _ARABIC_CH.match(c) for c in word)
+
+
 def _substitute(text: str, lookup: dict) -> str:
     return VAR_RE.sub(lambda m: clean_value(lookup.get(norm_name(m.group(1)), "")), text)
 
@@ -90,7 +96,7 @@ def _build_groups(paragraph, el, lookup):
         style = {
             "family": run.get("f") or el.get("font"), "bold": bool(run.get("b") or el.get("bold")),
             "scale": float(run.get("s", 1.0)), "color": run.get("c") or el.get("color", "#000000"),
-            "u": bool(run.get("u")),
+            "u": bool(run.get("u")), "i": bool(run.get("i")), "k": bool(run.get("k")),
         }
         for m in re.finditer(r"(\s+)|(\S+)", text):
             if m.group(1):
@@ -100,7 +106,7 @@ def _build_groups(paragraph, el, lookup):
                 glued = False
                 continue
             word = m.group(2)
-            tok = dict(style, text=word, shaped=shape(word), ltr=_is_ltr(word))
+            tok = dict(style, text=word, shaped=shape(word), ltr=_is_ltr(word), rtl=_has_rtl_letter(word))
             if glued and cur:
                 cur.append(tok)
             else:
@@ -177,7 +183,51 @@ def _visual_order(idxs, groups):
     return out
 
 
-def _draw_text_element(draw, W, H, el, resolve_font, values):
+def _visual_order_ltr(idxs, groups):
+    """
+    ترتیب بصری چپ‌به‌راست (بند LTR): گروه‌ها به ترتیب نوشتن می‌آیند، ولی دنبالهٔ کلمه‌های غیرلاتین که
+    دست‌کم یک کلمهٔ فارسی/عربی دارند (به‌همراه عددهای کنارشان) داخل خودشان راست‌به‌چپ خوانده می‌شوند.
+    عددها و علامت‌های میان متن لاتین (مثل شماره تلفن) به همان ترتیب نوشتن می‌مانند.
+    """
+    out, i = [], 0
+    while i < len(idxs):
+        if all(t["ltr"] for t in groups[idxs[i]]):
+            out.append(idxs[i])
+            i += 1
+            continue
+        j = i
+        while j < len(idxs) and not all(t["ltr"] for t in groups[idxs[j]]):
+            j += 1
+        run = idxs[i:j]
+        has_rtl = any(t["rtl"] for g in run for t in groups[g])
+        out.extend(reversed(run) if has_rtl else run)
+        i = j
+    return out
+
+
+ITALIC_SHEAR = 0.2      # فونت‌های فارسی ایتالیک ندارند؛ کجی ساختگی (حدود ۱۱ درجه)
+
+
+def _draw_token(img, draw, t, gx, baseline):
+    """یک کلمه را با لبهٔ راست در gx می‌کشد؛ اگر ایتالیک باشد روی ماسک جدا کشیده و کج می‌شود."""
+    if not t.get("i") or img is None:
+        draw.text((gx, baseline), t["shaped"], font=t["font"], fill=t["color"], anchor="rs",
+                  stroke_width=t["stroke"], stroke_fill=t["color"])
+        return
+    font, size = t["font"], t["size"]
+    asc, desc = font.getmetrics()
+    pad = int(size * 0.5) + 2
+    mw, mh = int(math.ceil(t["w"])) + 2 * pad, asc + desc + 2 * pad
+    mb = pad + asc                                  # خط پایهٔ متن داخل ماسک
+    mask = Image.new("L", (mw, mh), 0)
+    ImageDraw.Draw(mask).text((mw - pad, mb), t["shaped"], font=font, fill=255, anchor="rs",
+                              stroke_width=t["stroke"], stroke_fill=255)
+    mask = mask.transform(mask.size, Image.AFFINE, (1, ITALIC_SHEAR, -ITALIC_SHEAR * mb, 0, 1, 0),
+                          resample=Image.BICUBIC)
+    img.paste(t["color"], (int(round(gx)) - (mw - pad), int(round(baseline)) - mb), mask)
+
+
+def _draw_text_element(draw, W, H, el, resolve_font, values, img=None):
     """عنصر متنی (متن غنی با متغیر). values: {نام متغیر: مقدار}."""
     paras = el.get("paras")
     if not paras:
@@ -197,6 +247,7 @@ def _draw_text_element(draw, W, H, el, resolve_font, values):
     if not multiline:   # یک خط: همهٔ بندها پشت هم
         para_groups = [[g for pg in para_groups for g in pg]]
     aligns = [(p.get("a") or default_align) for p in paras] if multiline else [default_align]
+    dirs = [(p.get("d") or "rtl") for p in paras] if multiline else [(paras[0].get("d") or "rtl")]
 
     base = base0
     while True:
@@ -239,8 +290,10 @@ def _draw_text_element(draw, W, H, el, resolve_font, values):
         y += info["h"]
         if not ln:
             continue
-        order = _visual_order(ln, groups)
+        ltr_para = dirs[info["pi"] if multiline else 0] == "ltr"
+        order = _visual_order_ltr(ln, groups) if ltr_para else _visual_order(ln, groups)
         align = aligns[info["pi"]] if multiline else aligns[0]
+        start_side = "left" if ltr_para else "right"        # سمت شروع خط در این جهت
         total = sum(gw[i] for i in order) + space * (len(order) - 1)
         gap = space
         if align == "justify" and not info["last"] and len(order) > 1:
@@ -248,37 +301,41 @@ def _draw_text_element(draw, W, H, el, resolve_font, values):
             if 0 <= g <= max(space * 4, base * 0.9):
                 gap, total = g, box_w
             else:
-                align = "right"
-        a = "right" if align == "justify" else align
-        if a == "right":
-            x = cx + box_w / 2
-        elif a == "left":
-            x = cx - box_w / 2 + total
-        else:
-            x = cx + total / 2
-        prev_u_edge = None
+                align = start_side
+        a = start_side if align == "justify" else align
+        if ltr_para:                                        # x = لبهٔ چپ خط؛ پیش می‌رود به راست
+            if a == "left":
+                x = cx - box_w / 2
+            elif a == "right":
+                x = cx + box_w / 2 - total
+            else:
+                x = cx - total / 2
+        else:                                               # x = لبهٔ راست خط؛ پیش می‌رود به چپ
+            if a == "right":
+                x = cx + box_w / 2
+            elif a == "left":
+                x = cx - box_w / 2 + total
+            else:
+                x = cx + total / 2
         for gi in order:
             toks = list(groups[gi])
-            if all(t["ltr"] for t in toks):
-                toks.reverse()          # اجزای هم‌چسبِ لاتین چپ‌به‌راست
-            gx = x
+            if ltr_para:
+                if not any(t["rtl"] for t in toks):
+                    toks.reverse()          # اجزای هم‌چسبِ غیرفارسی چپ‌به‌راست
+            elif all(t["ltr"] for t in toks):
+                toks.reverse()              # اجزای هم‌چسبِ لاتین چپ‌به‌راست
+            gx = x + gw[gi] if ltr_para else x      # لبهٔ راستِ گروه
             for t in toks:
-                draw.text((gx, baseline), t["shaped"], font=t["font"], fill=t["color"], anchor="rs",
-                          stroke_width=t["stroke"], stroke_fill=t["color"])
+                _draw_token(img, draw, t, gx, baseline)
+                thick = max(1, t["size"] // 16)
                 if t["u"]:
                     uy = baseline + t["size"] * 0.16
-                    thick = max(1, t["size"] // 16)
-                    right = gx
-                    if prev_u_edge is not None and prev_u_edge[1] == uy and gx is toks[0]:
-                        right = prev_u_edge[0]          # پر کردن فاصلهٔ بین دو کلمهٔ زیرخط‌دار
-                    draw.rectangle([gx - t["w"], uy, right, uy + thick - 1], fill=t["color"])
-                    prev_u_edge = (gx - t["w"], uy)
-                else:
-                    prev_u_edge = None
+                    draw.rectangle([gx - t["w"], uy, gx, uy + thick - 1], fill=t["color"])
+                if t["k"]:
+                    ky = baseline - t["size"] * 0.3
+                    draw.rectangle([gx - t["w"], ky, gx, ky + thick - 1], fill=t["color"])
                 gx -= t["w"]
-            if not any(t["u"] for t in toks):
-                prev_u_edge = None
-            x -= gw[gi] + gap
+            x += gw[gi] + gap if ltr_para else -(gw[gi] + gap)
 
 
 # ───────────────────────── تصویر امضا/مهر ─────────────────────────
@@ -341,7 +398,7 @@ def render_certificate(background: Image.Image, elements, values: dict, resolve_
     for el in elements:
         t = el["type"]
         if t == "text":
-            _draw_text_element(draw, W, H, el, resolve_font, values)
+            _draw_text_element(draw, W, H, el, resolve_font, values, img)
         elif t == "signature":
             _draw_signature(img, draw, W, H, el, signers.get(el.get("signer")), resolve_font)
         elif t == "stamp":

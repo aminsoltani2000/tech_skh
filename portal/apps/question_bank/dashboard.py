@@ -3,24 +3,22 @@ from django.core.exceptions import ValidationError
 from apps.core.forms import AttachmentFormSet
 from apps.dashboard.registry import Module, register
 
-from .forms import OptionFormSet, QuestionForm
-from .models import OPTION_TYPES, Question
+from .forms import QuestionForm
+from .models import Question
 
 
-def validate_options(form, formsets):
-    """سؤال گزینه‌ای: حداقل دو گزینه و دقیقاً یک گزینهٔ صحیح."""
-    if form.cleaned_data.get("question_type") not in OPTION_TYPES:
-        return
-    fs = formsets["options"]
-    live = [f for f in fs.forms if f.cleaned_data and not f.cleaned_data.get("DELETE")]
-    if len(live) < 2:
-        raise ValidationError("سؤال گزینه‌ای حداقل دو گزینه لازم دارد.")
-    if sum(bool(f.cleaned_data.get("is_correct")) for f in live) != 1:
-        raise ValidationError("دقیقاً یک گزینه باید صحیح باشد.")
+def require_file(form, formsets):
+    """هر مورد باید حداقل یک فایل (یا لینک) نمونه سؤال داشته باشد."""
+    live = [
+        f for f in formsets["attachments"].forms
+        if f.cleaned_data and not f.cleaned_data.get("DELETE") and (f.cleaned_data.get("file") or f.cleaned_data.get("external_url"))
+    ]
+    if not live:
+        raise ValidationError("حداقل یک فایل نمونه سؤال (مثلاً PDF) پیوست کنید.")
 
 
 register(Module(
     key="question-bank", model=Question, title="بانک سؤالات", form_class=QuestionForm,
-    formsets=[("options", OptionFormSet), ("attachments", AttachmentFormSet)],
-    search_fields=("text", "source"), select_related=("course__stage",), extra_validation=validate_options,
+    formsets=[("attachments", AttachmentFormSet)],
+    search_fields=("title", "summary", "source"), select_related=("course__stage",), extra_validation=require_file,
 ))

@@ -361,12 +361,12 @@ class HomePageDesignTests(BaseTestCase):
         html = self.client.get("/").content.decode()
         for marker in ('class="skip"', 'id="main-nav"', 'class="hero"', "دسترسی سریع", "آخرین اخبار", "وبینارهای پیش‌رو", 'rel="canonical"', 'lang="fa"', 'dir="rtl"'):
             self.assertIn(marker, html)
-        for url in ("/static/css/site.css", "/static/js/site.js", "/static/fonts/Vazirmatn.woff2", "/static/img/logo.svg"):
+        for url in ("/static/css/site.css", "/static/js/site.js", "/static/fonts/Vazirmatn.woff2", "/static/img/emblem.webp", "/static/img/emblem.png"):
             self.assertIn(url, html)
 
     def test_static_files_exist(self):
         from django.contrib.staticfiles import finders
-        for path in ("css/site.css", "js/site.js", "fonts/Vazirmatn.woff2", "fonts/OFL.txt", "img/logo.svg", "img/favicon.svg"):
+        for path in ("css/site.css", "js/site.js", "fonts/Vazirmatn.woff2", "fonts/OFL.txt", "img/logo.svg", "img/favicon.svg", "img/emblem.webp", "img/emblem.png"):
             self.assertTrue(finders.find(path), path)
 
     def test_home_with_no_content_still_renders_fallbacks(self):
@@ -412,7 +412,7 @@ class AboutAndPagesTests(BaseTestCase):
         resp = self.client.get("/about/")
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "حوزه‌های فعالیت")
-        self.assertContains(resp, "پرتال در یک نگاه")
+        self.assertContains(resp, "پورتال در یک نگاه")
 
     def test_about_uses_editable_static_page(self):
         from apps.core.models import StaticPage

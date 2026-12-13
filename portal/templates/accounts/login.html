@@ -14,7 +14,7 @@
 {% include "dashboard/_icons.html" %}
 <div class="auth">
   <main class="auth__form">
-    <a class="auth__logo" href="{% url 'core:home' %}"><img src="{% static SITE.assets.logo %}" alt="" width="48" height="48"><b>{{ SITE.header.title }}</b></a>
+    <a class="auth__logo" href="{% url 'core:home' %}">{% include "core/_emblem.html" with size=48 %}<b>{{ SITE.header.title }}</b></a>
     <h1>ورود به حساب</h1>
     <p>این بخش ویژهٔ مدیر و همکاران سایت است؛ بازدیدکنندگان برای دیدن صفحه‌های سایت نیازی به ورود ندارند.</p>
     {% if form.non_field_errors %}<div class="alert alert--error" role="alert"><svg class="ico"><use href="#d-alert"/></svg><span>{{ form.non_field_errors }}</span></div>{% endif %}

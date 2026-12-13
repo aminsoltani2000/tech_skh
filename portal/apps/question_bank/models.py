@@ -13,6 +13,7 @@ from apps.curriculum.models import CurriculumLinkedModel
 
 
 class QuestionType(models.TextChoices):
+    FILE = "file", "فایل نمونه سؤال"
     MULTIPLE_CHOICE = "mcq", "چهارگزینه‌ای / چندگزینه‌ای"
     TRUE_FALSE = "true_false", "درست / نادرست"
     SHORT_ANSWER = "short", "کوتاه‌پاسخ"
@@ -33,9 +34,15 @@ OPTION_TYPES = (QuestionType.MULTIPLE_CHOICE, QuestionType.TRUE_FALSE)
 class Question(CurriculumLinkedModel, UnitLinkedModel, PublishableModel):
     """سؤال؛ از PublishableModel گردش انتشار و سطح دسترسی را می‌گیرد (عنوان/اسلاگ ندارد)."""
 
-    text = RichTextField("صورت سؤال")
+    title = models.CharField(
+        "عنوان", max_length=255,
+        help_text="مثلاً «نمونه سؤال شیمی یازدهم تجربی فصل ۱ و ۲ و ۳». مقطع، پایه، رشته و درس زیر عنوان خودکار نمایش داده می‌شود.",
+    )
+    summary = models.TextField("توضیحات", blank=True, max_length=1000)
+    view_count = models.PositiveIntegerField("تعداد بازدید", default=0, editable=False)
+    text = RichTextField("صورت سؤال / متن کامل", blank=True)
     question_type = models.CharField(
-        "نوع سؤال", max_length=12, choices=QuestionType.choices, default=QuestionType.MULTIPLE_CHOICE, db_index=True
+        "نوع سؤال", max_length=12, choices=QuestionType.choices, default=QuestionType.FILE, db_index=True
     )
     difficulty = models.CharField(
         "سطح دشواری", max_length=8, choices=Difficulty.choices, default=Difficulty.MEDIUM, db_index=True
@@ -63,13 +70,31 @@ class Question(CurriculumLinkedModel, UnitLinkedModel, PublishableModel):
             *PublishableModel.Meta.indexes,
             models.Index(fields=["course", "difficulty"]),
             models.Index(fields=["question_type"]),
+            models.Index(fields=["-view_count"]),
         ]
 
     def __str__(self):
-        return f"#{self.pk or '—'} " + Truncator(strip_tags(self.text)).chars(60)
+        return self.title or f"#{self.pk or '—'} " + Truncator(strip_tags(self.text)).chars(60)
+
+    @property
+    def seo_title(self):
+        return self.title or f"سؤال {self.code}"
 
     def get_absolute_url(self):
         return reverse("question_bank:question_detail", args=[self.pk])
+
+    @property
+    def file_attachments(self):
+        """پیوست‌های عمومیِ قابل دریافت (فایل/لینک)؛ نیازمند prefetch با to_attr=public_attachments."""
+        return [a for a in getattr(self, "public_attachments", []) if a.kind in ("file", "link")]
+
+    @property
+    def file_ext(self):
+        for a in self.file_attachments:
+            name = a.original_name or a.url or ""
+            if a.file and "." in name:
+                return name.rsplit(".", 1)[-1].upper()[:5]
+        return ""
 
     @property
     def code(self):

@@ -82,10 +82,12 @@ class BaseTestCase(TestCase):
 
     def content(self, i=0, **kw):
         kw.setdefault("slug", f"cnt-{i}-{EducationalContent.objects.count()}")
-        return EducationalContent.objects.create(title=f"محتوا {i}", course=self.course, grade=self.grade, **{**pub(), **kw})
+        defaults = {"title": f"محتوا {i}", "course": self.course, "grade": self.grade}
+        return EducationalContent.objects.create(**{**defaults, **pub(), **kw})
 
     def question(self, i=0, **kw):
-        q = Question.objects.create(text=f"<p>سؤال {i}</p>", course=self.course, grade=self.grade, **{**pub(), **kw})
+        defaults = {"title": f"سؤال {i}", "text": f"<p>سؤال {i}</p>", "course": self.course, "grade": self.grade}
+        q = Question.objects.create(**{**defaults, **pub(), **kw})
         QuestionOption.objects.create(question=q, text="الف", is_correct=True)
         QuestionOption.objects.create(question=q, text="ب")
         return q

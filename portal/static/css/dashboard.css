@@ -1,4 +1,4 @@
-/* ═════════════ پنل مدیریت پرتال — استایل (RTL، بدون فریم‌ورک و بدون CDN) ═════════════
+/* ═════════════ پنل مدیریت پورتال — استایل (RTL، بدون فریم‌ورک و بدون CDN) ═════════════
    هم‌خانوادهٔ زبان طراحی سایت: لبهٔ کم‌گرد، سایهٔ ظریف، رنگ تخت. رنگ برند از CSS Variable های --primary/--accent. */
 @font-face{font-family:"Vazirmatn";src:url("../fonts/Vazirmatn.woff2") format("woff2");font-weight:100 900;font-display:swap}
 :root{
@@ -373,3 +373,102 @@ form.is-locked .savebar .btn{opacity:.55;pointer-events:none}
 .callout__warn{margin:8px 0 0;color:#a63326;font-weight:600}
 .badge--role-staff{background:#e3f0fa;color:#1c6ea4}
 .chip{display:inline-block;font-size:.74rem;padding:1px 8px;background:#eceff3;color:#44505c;margin:1px 2px}
+
+/* ───── انتخاب فایل (کادر کشیدن‌ورهاکردن) ───── */
+.ff{position:relative;border:2px dashed #b9c6d2;border-radius:var(--r);background:#f7fafc;transition:border-color .15s,background .15s,box-shadow .15s}
+.ff:hover,.ff.is-drag{border-color:var(--primary);background:var(--tint)}
+.ff.is-drag{box-shadow:0 0 0 4px rgba(24,124,158,.14)}
+.ff.has-file{border-style:solid;border-color:#bfe0cf;background:#f3faf6}
+.dash-body .ff .ff__input{position:absolute;inset:0;width:100%;height:100%;padding:0;margin:0;opacity:0;cursor:pointer;z-index:1;border:0}
+.dash-body .ff.has-file .ff__input{inset:0 0 0 46px}
+.ff__ui,.ff__pick{display:flex;align-items:center;gap:14px;padding:16px 18px;min-height:68px}
+.ff__ui[hidden],.ff__pick[hidden]{display:none}
+.ff__ico{flex:none;width:44px;height:44px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px var(--line);display:grid;place-items:center;color:var(--primary)}
+.ff__ico .ico{width:22px;height:22px}
+.ff__txt{display:flex;flex-direction:column;min-width:0;line-height:1.7}
+.ff__main{font-size:.92rem;color:var(--ink)}
+.ff__sub{color:var(--ink-3);font-size:.78rem}
+.ff__badge{flex:none;min-width:44px;height:44px;padding:0 6px;border-radius:var(--r);background:var(--primary);color:#fff;font-size:.72rem;font-weight:800;letter-spacing:.3px;display:grid;place-items:center}
+.ff__name{flex:1;min-width:0;font-weight:700;font-size:.9rem;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:start}
+.ff__size{flex:none;color:var(--ink-3);font-size:.8rem}
+.ff__btn{flex:none;margin-inline-start:auto;display:inline-flex;align-items:center;height:34px;padding:0 18px;border-radius:var(--r-sm);background:var(--primary);color:#fff;font-weight:700;font-size:.84rem;box-shadow:0 1px 2px rgba(24,124,158,.3);transition:background .15s,transform .15s;pointer-events:none}
+.ff:hover .ff__btn,.ff.is-drag .ff__btn{background:var(--primary-dark);transform:translateY(-1px)}
+.ff__btn--alt{background:#fff;color:var(--primary-dark);box-shadow:0 0 0 1px #bcd5e0;margin-inline-start:0;height:30px;padding:0 14px}
+.ff:hover .ff__btn--alt{background:var(--tint);transform:none}
+.ff__ico{transition:transform .25s,background .2s,color .2s}
+.ff:hover .ff__ico,.ff.is-drag .ff__ico{transform:translateY(-3px);background:var(--primary);color:#fff}
+.ff.is-drag .ff__ico{animation:ff-bob .7s ease-in-out infinite}
+@keyframes ff-bob{0%,100%{transform:translateY(-1px)}50%{transform:translateY(-6px)}}
+@media (prefers-reduced-motion:reduce){.ff.is-drag .ff__ico{animation:none}.ff:hover .ff__ico{transform:none}}
+.ff__x{position:relative;z-index:2;flex:none;width:32px;height:32px;border-radius:50%;border:1px solid #e6c9c6;background:#fff;color:#b3382f;cursor:pointer;display:grid;place-items:center;padding:0}
+.ff__x:hover{background:#fbe5e3}.ff__x .ico{width:16px;height:16px}
+.ff__input:focus-visible~.ff__ui,.ff:focus-within{outline:2px solid var(--primary);outline-offset:2px}
+@media (max-width:560px){.ff__size{display:none}.ff__ui,.ff__pick{padding:12px}}
+.fs-row .fld:has(.ff){grid-column:1/-1}
+.fs-row .fld:has(.ff)>label{margin-bottom:6px}
+
+/* ───── منوی کناری: گروه‌های بازشو ───── */
+.side__nav .navgrp{margin:6px 0 0}
+.navgrp>summary{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-sm);cursor:pointer;list-style:none;color:#fff;font-weight:800;font-size:.92rem;user-select:none;transition:background .15s}
+.navgrp>summary::-webkit-details-marker{display:none}
+.navgrp>summary:hover{background:var(--side-2)}
+.navgrp>summary .ico{opacity:.9}
+.navgrp>summary>span{flex:1}
+.navgrp__chev{width:8px;height:8px;border-right:2px solid #bcd9e6;border-bottom:2px solid #bcd9e6;transform:rotate(45deg) translateY(-2px);transition:transform .2s;margin-inline-end:4px}
+.navgrp[open]>summary .navgrp__chev{transform:rotate(-135deg) translateY(-2px)}
+.navgrp__items{display:flex;flex-direction:column;gap:2px;margin:2px 0 4px;margin-inline-start:14px;padding-inline-start:4px;border-inline-start:1px solid rgba(255,255,255,.14);animation:navgrp-in .18s ease-out}
+.navgrp__items a{font-size:.88rem;padding:7px 10px}
+.navgrp:has(a.is-active)>summary{background:rgba(255,255,255,.06)}
+@keyframes navgrp-in{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.navgrp__items{animation:none}}
+
+/* ───── فرم‌های محتوا: اصلی‌ها بالا، «تنظیمات بیشتر» پایین ───── */
+.editor__one{max-width:860px;margin-inline:auto}
+.editor__one>.panel{margin-bottom:18px}
+.panel--main{padding:22px 24px}
+.panel--main [data-field=title] input,.panel--main [data-field=name] input{font-size:1.15rem;font-weight:700;padding:11px 14px}
+.panel--main [data-field=title]>label,.panel--main [data-field=name]>label{font-size:.9rem}
+.curfile{display:flex;align-items:center;gap:12px;padding:8px 10px;margin-bottom:8px;border:1px solid var(--line);border-radius:var(--r);background:#fbfcfd}
+.curfile img{width:64px;height:48px;object-fit:cover;border-radius:4px;flex:none}
+.curfile__ico{width:44px;height:44px;flex:none;border-radius:var(--r);background:var(--tint);color:var(--primary);display:grid;place-items:center}
+.curfile__txt{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.6}.curfile__txt small{color:var(--ink-3);font-size:.76rem}
+.dash-body .curfile__del{display:inline-flex;align-items:center;gap:6px;font-size:.82rem;color:#b3382f;cursor:pointer;margin:0;font-weight:600}
+/* کادر عکس شاخص بزرگ‌تر و با پیش‌نمایش */
+.fld[data-field=cover_image] .ff__ui,.fld[data-field=image] .ff__ui{flex-direction:column;justify-content:center;text-align:center;min-height:150px;gap:8px}
+.fld[data-field=cover_image] .ff__btn,.fld[data-field=image] .ff__btn{margin-inline-start:0}
+.ff__thumb{width:84px;height:62px;border-radius:var(--r);object-fit:cover;flex:none;box-shadow:0 0 0 1px var(--line)}
+.fld[data-field=cover_image] .ff.has-file .ff__thumb,.fld[data-field=image] .ff.has-file .ff__thumb{width:120px;height:80px}
+
+/* دکمهٔ «تنظیمات بیشتر»: یک دکمهٔ ساده، وسط‌چین، با سه فلش رو به پایین که پشت‌سرهم می‌درخشند */
+.more{margin:48px 0 150px;padding-top:28px;border-top:1px dashed #cfe0ea}
+.more__sum{display:flex;justify-content:center;cursor:pointer;list-style:none;user-select:none}
+.more__sum::-webkit-details-marker{display:none}
+.more__btn{position:relative;overflow:hidden;display:inline-flex;flex-direction:column;align-items:center;gap:0;min-width:210px;padding:11px 34px 8px;border-radius:var(--r);background:var(--primary);color:#fff;box-shadow:0 2px 6px rgba(24,124,158,.28),0 0 0 0 rgba(24,124,158,.35);animation:more-glow 2.4s ease-in-out infinite;transition:background .2s,transform .2s}
+.more__btn::after{content:"";position:absolute;top:0;bottom:0;width:46%;inset-inline-start:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.38),transparent);transform:skewX(-18deg);animation:more-shine 3.2s ease-in-out infinite;pointer-events:none}
+.more__sum:hover .more__btn{background:var(--primary-dark);transform:translateY(-1px)}
+.more__sum:focus-visible .more__btn{outline:3px solid rgba(24,124,158,.4);outline-offset:3px}
+.more__label{font-size:1.05rem;font-weight:800;letter-spacing:.01em;line-height:1.7}
+.more__arrows{display:flex;flex-direction:column;align-items:center;height:34px;margin-top:2px}
+.more__arrows i{display:block;width:13px;height:13px;border-right:3px solid #fff;border-bottom:3px solid #fff;transform:rotate(45deg);margin-top:-7px;opacity:.2;animation:more-arrow 1.5s ease-in-out infinite}
+.more__arrows i:nth-child(2){animation-delay:.2s}.more__arrows i:nth-child(3){animation-delay:.4s}
+.more[open] .more__btn{animation:none}.more[open] .more__btn::after{animation:none;display:none}
+.more[open] .more__arrows{height:22px}
+.more[open] .more__arrows i{transform:rotate(-135deg);animation:none;opacity:.85;margin-top:-4px;filter:none}
+.more[open] .more__arrows i:nth-child(n+2){display:none}
+.more__body{margin-top:22px;padding:6px 18px 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;background:var(--surface);border:1px solid #cfe3ec;border-radius:var(--r);box-shadow:var(--shadow);animation:navgrp-in .2s ease-out}
+.more__grp{background:#fbfcfd;border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;margin-top:12px}
+.more__grp h3{margin:0 0 10px;font-size:.92rem;color:var(--ink-2);padding-bottom:6px;border-bottom:1px solid var(--line)}
+.more__grp .fld:last-child{margin-bottom:0}
+@keyframes more-arrow{0%,100%{opacity:.2;filter:none}40%{opacity:1;filter:drop-shadow(0 0 5px #fff) drop-shadow(0 0 10px rgba(255,255,255,.8))}}
+@keyframes more-glow{0%,100%{box-shadow:0 2px 6px rgba(24,124,158,.28),0 0 0 0 rgba(24,124,158,.35)}50%{box-shadow:0 2px 10px rgba(24,124,158,.4),0 0 0 9px rgba(24,124,158,0)}}
+@keyframes more-shine{0%,55%{inset-inline-start:-60%}100%{inset-inline-start:130%}}
+@media (prefers-reduced-motion:reduce){.more__btn,.more__btn::after{animation:none}.more__arrows i{animation:none;opacity:.8}}
+@media (max-width:560px){.more{margin:36px 0 130px}.more__label{font-size:1rem}.more__btn{min-width:180px}}
+.panel--main textarea[name=summary],.panel--main textarea[name=lead]{min-height:84px;height:96px}
+
+/* منوی کناری: گروه‌ها بزرگ‌تر و با فاصلهٔ بیشتر */
+.side__nav .navgrp{margin:12px 0 0}
+.navgrp>summary{padding:13px 14px;font-size:1.02rem;gap:12px}
+.navgrp>summary .ico{width:20px;height:20px}
+.navgrp__items{gap:5px;margin-top:6px;margin-bottom:10px;margin-inline-start:18px;padding-inline-start:8px}
+.navgrp__items a{font-size:.94rem;padding:10px 12px}

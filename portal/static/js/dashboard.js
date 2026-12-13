@@ -73,6 +73,7 @@
   document.addEventListener("change", function (e) {
     var inp = e.target;
     if (!(inp instanceof HTMLInputElement) || inp.type !== "file" || !window.FileReader) return;
+    if (inp.closest(".ff")) return; // کادر انتخاب فایل (file-drop.js) پیش‌نمایش خودش را دارد
     var old = inp.parentNode.querySelector(".preview"); if (old) old.remove();
     var f = inp.files && inp.files[0];
     if (!f || f.type.indexOf("image/") !== 0) return;
@@ -117,7 +118,7 @@
         var kept = 0;
         keep.forEach(function (old) {
           var target = nf.querySelector('input[type="file"][name="' + old.getAttribute("name") + '"]');
-          if (target) { target.replaceWith(old); kept++; }
+          if (target) { target.replaceWith(old); old.dispatchEvent(new Event("change", { bubbles: true })); kept++; }
         });
         if (kept) {
           var note = document.createElement("div"); note.className = "alert alert--warning"; note.setAttribute("role", "status");

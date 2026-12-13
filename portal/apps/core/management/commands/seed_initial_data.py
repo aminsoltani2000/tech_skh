@@ -79,16 +79,17 @@ SECRETARIATS = ["شیمی", "مکانیک خودرو", "هنرهای نمایش�
 QUALITY_GROUPS = ["توسعه حرفه‌ای", "درس‌پژوهی", "سفریادگیری", "هوش مصنوعی"]
 NEWS_CATEGORIES = ["اطلاعیه", "خبر آموزشی", "فراخوان", "بخشنامه", "گزارش رویداد", "اخبار گروه‌های درسی", "اخبار دبیرخانه‌ها", "اخبار جشنواره‌ها"]
 MAIN_MENU = [
-    ("صفحه اصلی", "/"), ("اخبار و رویدادها", "/news/"), ("آموزش معلمان", "/teacher-resources/"),
-    ("وبینارها", "/webinars/"), ("دبیرخانه‌ها و گروه‌ها", "/organizations/"),
-    ("محتوای آموزشی", "/educational-content/"), ("بانک سؤالات", "/question-bank/"),
-    ("جشنواره‌ها و فراخوان‌ها", "/festivals/"), ("درباره ما", "/about/"), ("ارتباط با ما", "/contact/"),
+    # (عنوان، نشانی، زیرمنوها) — «درباره ما» و «ارتباط با ما» در پابرگ هستند، نه منوی بالا
+    ("صفحه اصلی", "/", ()), ("اخبار و رویدادها", "/news/", ()), ("آموزش معلمان", "/teacher-resources/", ()),
+    ("وبینارها", "/webinars/", ()), ("دبیرخانه‌ها و گروه‌ها", "/organizations/", ()),
+    ("سؤالات و محتوا", "#", (("بانک سؤالات", "/question-bank/"), ("تولید محتوا", "/educational-content/"))),
+    ("جشنواره‌ها و فراخوان‌ها", "/festivals/", ()), ("دریافت گواهی", "/certificates/my/", ()),
 ]
 
 ABOUT_BODY = """
 <h2>مأموریت ما</h2>
-<p>این پرتال، درگاه رسمی اطلاع‌رسانی و ارتباط اداره فناوری و گروه‌های آموزشی آموزش‌وپرورش خراسان جنوبی است. هدف ما فراهم‌کردن دسترسی ساده و سریع معلمان، سرگروه‌ها و دانش‌آموزان استان به اخبار، محتوای آموزشی، وبینارها و سامانه‌های مرتبط است.</p>
-<h2>آنچه در پرتال می‌یابید</h2>
+<p>این پورتال، درگاه رسمی اطلاع‌رسانی و ارتباط اداره فناوری و گروه‌های آموزشی آموزش‌وپرورش خراسان جنوبی است. هدف ما فراهم‌کردن دسترسی ساده و سریع معلمان، سرگروه‌ها و دانش‌آموزان استان به اخبار، محتوای آموزشی، وبینارها و سامانه‌های مرتبط است.</p>
+<h2>آنچه در پورتال می‌یابید</h2>
 <ul>
 <li>اخبار، اطلاعیه‌ها و فراخوان‌های اداره و گروه‌های آموزشی</li>
 <li>محتوای توسعهٔ حرفه‌ای معلمان و وبینارهای زنده و ضبط‌شده</li>
@@ -138,8 +139,12 @@ class Command(BaseCommand):
             NewsCategory.objects.get_or_create(name=name, defaults={"order": i, "slug": NEWS_CATEGORY_SLUGS[i]})
 
         menu, _ = Menu.objects.get_or_create(key="main", defaults={"name": "منوی اصلی"})
-        for i, (title, url) in enumerate(MAIN_MENU):
-            MenuItem.objects.get_or_create(menu=menu, title=title, defaults={"url": url, "order": i})
+        for i, (title, url, kids) in enumerate(MAIN_MENU):
+            parent, _ = MenuItem.objects.get_or_create(
+                menu=menu, parent=None, title=title, defaults={"url": url, "order": i})
+            for ki, (ktitle, kurl) in enumerate(kids):
+                MenuItem.objects.get_or_create(
+                    menu=menu, parent=parent, title=ktitle, defaults={"url": kurl, "order": ki})
         # زیرمنوی مقاطع زیر «آموزش معلمان» (با هاور روی منو باز می‌شود)
         teachers = MenuItem.objects.filter(menu=menu, title="آموزش معلمان", parent__isnull=True).first()
         if teachers:
@@ -154,7 +159,7 @@ class Command(BaseCommand):
             slug="about",
             defaults={
                 "title": "درباره ما",
-                "lead": "پرتال رسمی اداره فناوری و گروه‌های آموزشی آموزش‌وپرورش خراسان جنوبی؛ اطلاع‌رسانی، آموزش و ارتباط در یک‌جا.",
+                "lead": "پورتال رسمی اداره فناوری و گروه‌های آموزشی آموزش‌وپرورش خراسان جنوبی؛ اطلاع‌رسانی، آموزش و ارتباط در یک‌جا.",
                 "body": ABOUT_BODY, "status": PublishStatus.PUBLISHED,
             },
         )

@@ -20,6 +20,7 @@
       total.value = i + 1;
       if (window.JalaliPicker) window.JalaliPicker.init(node);
       if (window.RTE) window.RTE.init(node);
+      if (window.FileDrop) window.FileDrop.init(node);
       var first = node.querySelector("input:not([type=hidden]),select,textarea");
       if (first) first.focus();
     });

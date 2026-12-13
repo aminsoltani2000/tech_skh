@@ -1,0 +1,2 @@
+{% comment %}خط طبقه‌بندی زیر عنوان: مقطع · پایه · رشته · درس — obj باید CurriculumLinkedModel باشد{% endcomment %}
+<ul class="cls" aria-label="طبقه‌بندی آموزشی">{% for part in obj.classification_parts %}<li>{{ part }}</li>{% endfor %}</ul>

@@ -14,7 +14,7 @@
 {% include "dashboard/_icons.html" %}
 <div class="auth">
   <main class="auth__form">
-    <a class="auth__logo" href="{% url 'core:home' %}"><img src="{% static SITE.assets.logo %}" alt="" width="48" height="48"><b>{{ SITE.header.title }}</b></a>
+    <a class="auth__logo" href="{% url 'core:home' %}">{% include "core/_emblem.html" with size=48 %}<b>{{ SITE.header.title }}</b></a>
     {% block body %}{% endblock %}
   </main>
   <aside class="auth__art" aria-hidden="true">

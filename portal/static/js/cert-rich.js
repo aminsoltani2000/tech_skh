@@ -1,7 +1,8 @@
 /* تبدیل بین «ویرایشگر متن ساده» (contenteditable) و ساختار بندهای قالب گواهی.
  *
- * ساختار: [{a: 'right|center|left|justify|', r: [{t, b, u, f, s, c}]}]
- *   b بولد، u زیرخط، f فونت، s مقیاس اندازه (۱ = معمولی)، c رنگ #rrggbb
+ * ساختار: [{a: 'right|center|left|justify|', d: 'rtl|ltr|', r: [{t, b, i, u, k, f, s, c}]}]
+ *   a تراز، d جهت بند (خالی = راست‌به‌چپ)
+ *   b بولد، i ایتالیک، u زیرخط، k خط‌خورده، f فونت، s مقیاس اندازه (۱ = معمولی)، c رنگ #rrggbb
  * هیچ متنی با innerHTML ساخته نمی‌شود (فقط DOM API) تا XSS ممکن نباشد.
  */
 (function (root) {
@@ -49,10 +50,12 @@
   }
 
   function applyStyle(el, st, families) {
-    var out = {b: st.b, u: st.u, f: st.f, s: st.s, c: st.c};
+    var out = {b: st.b, i: st.i, u: st.u, k: st.k, f: st.f, s: st.s, c: st.c};
     var tag = el.nodeName.toLowerCase();
     if (tag === 'b' || tag === 'strong') out.b = 1;
     if (tag === 'u') out.u = 1;
+    if (tag === 'i' || tag === 'em') out.i = 1;
+    if (tag === 's' || tag === 'strike' || tag === 'del') out.k = 1;
     if (tag === 'font') {
       var face = firstFamily(el.getAttribute('face'), families);
       if (face) out.f = face;
@@ -68,6 +71,10 @@
       else if (fw === 'normal' || (fw && parseInt(fw, 10) < 600)) out.b = 0;
       var td = (s.textDecoration || '') + ' ' + (s.textDecorationLine || '');
       if (/underline/.test(td)) out.u = 1;
+      if (/line-through/.test(td)) out.k = 1;
+      var fst = (s.fontStyle || '').toString();
+      if (fst === 'italic' || fst === 'oblique') out.i = 1;
+      else if (fst === 'normal') out.i = 0;
       var ff = firstFamily(s.fontFamily, families);
       if (ff) out.f = ff;
       var fs = parseSize(s.fontSize);
@@ -78,17 +85,26 @@
     return out;
   }
 
+  function blockDir(el) {
+    var d = String((el.style && el.style.direction) || el.getAttribute('dir') || '').toLowerCase();
+    return d === 'ltr' || d === 'rtl' ? d : '';
+  }
+
   function blockAlign(el) {
-    var a = (el.style && el.style.textAlign) || el.getAttribute('align') || '';
-    return ALIGN[String(a).toLowerCase()] || '';
+    var a = String((el.style && el.style.textAlign) || el.getAttribute('align') || '').toLowerCase();
+    if (a === 'start' || a === 'end') {            // نسبت به جهت بند: در بند LTR «شروع» یعنی چپ
+      var ltr = blockDir(el) === 'ltr';
+      return (a === 'start') === ltr ? 'left' : 'right';
+    }
+    return ALIGN[a] || '';
   }
 
   function domToParas(rootEl, families) {
     families = families || [];
     var paras = [], cur = null;
 
-    function begin(align) {
-      cur = {a: align || '', r: [], fresh: false};
+    function begin(align, dir) {
+      cur = {a: align || '', d: dir || '', r: [], fresh: false};
       paras.push(cur);
     }
     function addText(text, st) {
@@ -98,7 +114,9 @@
       cur.fresh = false;
       var run = {t: text};
       if (st.b) run.b = 1;
+      if (st.i) run.i = 1;
       if (st.u) run.u = 1;
+      if (st.k) run.k = 1;
       if (st.f) run.f = st.f;
       if (st.s && Math.abs(st.s - 1) > 0.01) run.s = Math.round(st.s * 100) / 100;
       if (st.c) run.c = st.c;
@@ -121,14 +139,14 @@
       var tag = node.nodeName.toLowerCase();
       if (tag === 'script' || tag === 'style') return;
       if (tag === 'br') {
-        if (hasContentAfter(node)) begin(cur ? cur.a : '');   // br پایانی (جای‌نگهدار مرورگر) نادیده است
+        if (hasContentAfter(node)) begin(cur ? cur.a : '', cur ? cur.d : '');   // br پایانی (جای‌نگهدار مرورگر) نادیده است
         return;
       }
       var ns = applyStyle(node, st, families);
       if (BLOCKS[tag]) {
-        var al = blockAlign(node);
-        if (cur && cur.fresh && !cur.r.length) { if (al) cur.a = al; }
-        else { begin(al); cur.fresh = true; }
+        var al = blockAlign(node), di = blockDir(node);
+        if (cur && cur.fresh && !cur.r.length) { if (al) cur.a = al; if (di) cur.d = di; }
+        else { begin(al, di); cur.fresh = true; }
         for (var c = node.firstChild; c; c = c.nextSibling) walk(c, ns);
         if (cur) cur.fresh = false;
         cur = null;       // بعد از بلوک، متنِ بی‌پدر بندِ تازه می‌سازد
@@ -136,9 +154,9 @@
       }
       for (var k = node.firstChild; k; k = k.nextSibling) walk(k, ns);
     }
-    var base = {b: 0, u: 0, f: '', s: 1, c: ''};
+    var base = {b: 0, i: 0, u: 0, k: 0, f: '', s: 1, c: ''};
     for (var ch = rootEl.firstChild; ch; ch = ch.nextSibling) walk(ch, base);
-    paras.forEach(function (p) { delete p.fresh; });
+    paras.forEach(function (p) { delete p.fresh; if (!p.d) delete p.d; });
     return paras;
   }
 
@@ -147,12 +165,15 @@
     (paras && paras.length ? paras : [{a: '', r: []}]).forEach(function (p) {
       var div = doc.createElement('div');
       if (p.a) div.style.textAlign = p.a;
+      if (p.d) div.style.direction = p.d;
       if (!p.r || !p.r.length) div.appendChild(doc.createElement('br'));
       (p.r || []).forEach(function (r) {
         var span = doc.createElement('span');
         span.textContent = r.t;
         if (r.b) span.style.fontWeight = '700';
-        if (r.u) span.style.textDecoration = 'underline';
+        if (r.i) span.style.fontStyle = 'italic';
+        var deco = (r.u ? 'underline ' : '') + (r.k ? 'line-through' : '');
+        if (deco) span.style.textDecoration = deco.trim();
         if (r.f) span.style.fontFamily = "'CF-" + r.f + "'";
         if (r.s) span.style.fontSize = r.s + 'em';
         if (r.c) span.style.color = r.c;

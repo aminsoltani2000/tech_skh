@@ -211,36 +211,121 @@ class CreateAndWorkflowTests(BaseTestCase):
 
 
 class QuestionDashboardTests(BaseTestCase):
-    def qdata(self, correct=(0,), n_opts=3, qtype=QuestionType.MULTIPLE_CHOICE):
-        d = {"text": "<p>q</p>", "question_type": qtype, "difficulty": "medium", "course": self.course.pk, "status": "draft",
-             "visibility": "public", **mgmt("options", n_opts), **mgmt("attachments")}
-        for i in range(n_opts):
-            d[f"options-{i}-text"] = f"گزینه {i}"
-            d[f"options-{i}-order"] = str(i)
-            if i in correct:
-                d[f"options-{i}-is_correct"] = "on"
-        return d
+    def qdata(self, with_file=True, **kw):
+        d = {"title": "نمونه سؤال فیزیک دهم", "summary": "۴۰ سؤال از فصل ۱", "course": self.course.pk, "status": "draft",
+             "visibility": "public", **mgmt("attachments", 1 if with_file else 0)}
+        if with_file:
+            d.update({"attachments-0-kind": "file", "attachments-0-role": "general", "attachments-0-order": "0",
+                      "attachments-0-file": SimpleUploadedFile("q.pdf", b"%PDF-1.4")})
+        return {**d, **kw}
 
-    def test_valid_question(self):
+    def test_question_is_a_titled_file(self):
         self.login(self.author1)
         self.assertEqual(self.client.post("/dashboard/question-bank/create/", self.qdata()).status_code, 302)
         q = Question.objects.get()
-        self.assertEqual(q.options.count(), 3)
-        q.validate_options()
+        self.assertEqual(q.title, "نمونه سؤال فیزیک دهم")
+        self.assertEqual(q.attachments.count(), 1)
 
-    def test_two_correct_options_rejected_and_nothing_saved(self):
+    def test_file_is_required(self):
         self.login(self.author1)
-        self.assertEqual(self.client.post("/dashboard/question-bank/create/", self.qdata(correct=(0, 1))).status_code, 400)
+        self.assertEqual(self.client.post("/dashboard/question-bank/create/", self.qdata(with_file=False)).status_code, 400)
         self.assertFalse(Question.objects.exists())
 
-    def test_single_option_rejected(self):
+    def test_title_and_summary_are_required(self):
         self.login(self.author1)
-        self.assertEqual(self.client.post("/dashboard/question-bank/create/", self.qdata(n_opts=1)).status_code, 400)
+        self.assertEqual(self.client.post("/dashboard/question-bank/create/", self.qdata(title="")).status_code, 400)
+        self.assertEqual(self.client.post("/dashboard/question-bank/create/", self.qdata(summary="")).status_code, 400)
 
-    def test_descriptive_needs_no_options(self):
+
+class QuestionManualEntryTests(QuestionDashboardTests):
+    """فصل، مبحث و سال تحصیلی را می‌شود تایپ کرد."""
+
+    def post(self, **kw):
         self.login(self.author1)
-        d = self.qdata(n_opts=0, qtype=QuestionType.DESCRIPTIVE)
-        self.assertEqual(self.client.post("/dashboard/question-bank/create/", d).status_code, 302)
+        return self.client.post("/dashboard/question-bank/create/", self.qdata(**kw))
+
+    def test_typed_chapter_topic_and_year_are_created(self):
+        from apps.core.models import AcademicYear
+        from apps.curriculum.models import Chapter, Topic
+
+        r = self.post(chapter_new="فصل ۱ — مولکول‌ها", topic_new="صابون", academic_year_new="۱۴۰۶-۱۴۰۷")
+        self.assertEqual(r.status_code, 302)
+        q = Question.objects.get()
+        self.assertEqual((q.chapter.title, q.chapter.course_id), ("فصل ۱ — مولکول‌ها", self.course.pk))
+        self.assertEqual((q.topic.title, q.topic.chapter_id), ("صابون", q.chapter_id))
+        self.assertEqual(q.academic_year.start_year, 1406)
+        self.assertEqual(Chapter.objects.count(), 1)
+        self.assertEqual(Topic.objects.count(), 1)
+
+    def test_no_dropdown_for_chapter_topic_year_but_course_stays_a_list(self):
+        from apps.question_bank.forms import QuestionForm
+
+        f = QuestionForm(user=self.admin)
+        for gone in ("chapter", "topic", "academic_year"):
+            self.assertNotIn(gone, f.fields)
+        for typed in ("chapter_new", "topic_new", "academic_year_new"):
+            self.assertIn(typed, f.fields)
+        self.assertIn("course", f.fields)
+        self.assertEqual(f.fields["course"].widget.__class__.__name__, "Select")
+
+    def test_edit_shows_saved_values_and_empty_text_clears_them(self):
+        self.assertEqual(self.post(chapter_new="فصل ۳", topic_new="اسید", academic_year_new="1405").status_code, 302)
+        q = Question.objects.get()
+        html = self.client.get(f"/dashboard/question-bank/{q.pk}/edit/").content.decode()
+        for value in ("فصل ۳", "اسید", "1405-1406"):
+            self.assertIn(f'value="{value}"', html)
+        data = self.qdata(chapter_new="", topic_new="", academic_year_new="",
+                          **{"attachments-0-file": SimpleUploadedFile("b.pdf", b"%PDF-1.4")})
+        self.assertEqual(self.client.post(f"/dashboard/question-bank/{q.pk}/edit/", data).status_code, 302)
+        q.refresh_from_db()
+        self.assertEqual((q.chapter, q.topic, q.academic_year), (None, None, None))
+
+    def test_changing_course_does_not_trip_over_old_chapter(self):
+        from apps.curriculum.models import Course
+
+        self.post(chapter_new="فصل ۳")
+        q = Question.objects.get()
+        other = Course.objects.create(stage=self.stage, name="زیست")
+        data = self.qdata(course=other.pk, chapter_new="فصل ۱",
+                          **{"attachments-0-file": SimpleUploadedFile("c.pdf", b"%PDF-1.4")})
+        self.assertEqual(self.client.post(f"/dashboard/question-bank/{q.pk}/edit/", data).status_code, 302)
+        q.refresh_from_db()
+        self.assertEqual((q.course_id, q.chapter.course_id), (other.pk, other.pk))
+
+    def test_existing_ones_are_reused_not_duplicated(self):
+        from apps.core.models import AcademicYear
+        from apps.curriculum.models import Chapter
+
+        Chapter.objects.create(course=self.course, title="فصل ۲")
+        AcademicYear.objects.create(start_year=1405)
+        self.assertEqual(self.post(chapter_new="فصل ۲", academic_year_new="1405").status_code, 302)
+        self.assertEqual(Chapter.objects.count(), 1)
+        self.assertEqual(AcademicYear.objects.count(), 1)
+        self.assertEqual(self.post(chapter_new="فصل ۲", academic_year_new="1405").status_code, 302)
+        self.assertEqual(Chapter.objects.count(), 1)
+
+    def test_chapter_with_new_course(self):
+        r = self.post(course="", course_new="شیمی", course_new_stage=self.stage.pk, chapter_new="فصل ۱")
+        self.assertEqual(r.status_code, 302)
+        q = Question.objects.get()
+        self.assertEqual((q.course.name, q.chapter.course_id), ("شیمی", q.course_id))
+
+    def test_topic_needs_chapter_and_bad_year_rejected(self):
+        self.assertEqual(self.post(topic_new="صابون").status_code, 400)
+        self.assertEqual(self.post(academic_year_new="abc").status_code, 400)
+        self.assertEqual(self.post(academic_year_new="1406-1409").status_code, 400)
+        self.assertFalse(Question.objects.exists())
+
+    def test_form_page_shows_manual_fields(self):
+        self.login(self.author1)
+        html = self.client.get("/dashboard/question-bank/create/").content.decode()
+        for name in ("chapter_new", "topic_new", "academic_year_new"):
+            self.assertIn(f'name="{name}"', html)
+        self.login(self.author1)
+        self.assertIn('name="chapter_new"', self.client.get("/dashboard/educational-content/create/").content.decode())
+
+    def test_chapter_new_needs_a_course(self):
+        self.assertEqual(self.post(course="", chapter_new="فصل ۱").status_code, 400)
 
 
 class DeleteTests(BaseTestCase):

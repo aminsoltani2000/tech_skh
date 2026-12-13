@@ -22,6 +22,12 @@
       btn.setAttribute("aria-expanded", open ? "true" : "false");
       closeSubs(li);
     });
+    /* دکمهٔ والد بدون مقصد (نشانی «#»، مثل «سؤالات و محتوا»): کلیک روی خود عنوان هم زیرمنو را باز/بسته می‌کند */
+    var head = li.querySelector(":scope > a");
+    if (head && head.getAttribute("href") === "#") {
+      head.setAttribute("role", "button");
+      head.addEventListener("click", function (e) { e.preventDefault(); btn.click(); });
+    }
   });
   document.addEventListener("click", function (e) { if (!e.target.closest || !e.target.closest(".has-sub")) closeSubs(null); });
   document.addEventListener("keydown", function (e) {

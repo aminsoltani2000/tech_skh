@@ -15,7 +15,7 @@
 </article>
 {% if related_items %}
 <section><h2>مطالب مرتبط</h2><div class="grid">
-  {% for obj in related_items %}{% include "core/public/_card.html" %}{% endfor %}
+  {% for obj in related_items %}{% if related_card %}{% include related_card %}{% else %}{% include "core/public/_card.html" %}{% endif %}{% endfor %}
 </div></section>
 {% endif %}
 {% endblock %}

@@ -18,8 +18,9 @@ class ContentListView(PublicListView):
     filter_form_class = ContentFilterForm
     filter_lookups = {**UNIT_LOOKUPS, "stage": "course__stage"}
     search_fields = ("title", "summary")
-    sort_options = {"newest": ("-published_at", "-id"), "popular": ("-view_count", "-id")}
-    sort_labels = {"newest": "جدیدترین", "popular": "پربازدیدترین"}
+    sort_options = {"newest": ("-published_at", "-id"), "popular": ("-view_count", "-id"), "downloads": ("-total_downloads", "-id")}
+    sort_labels = {"newest": "جدیدترین", "popular": "پربازدیدترین", "downloads": "پردانلودترین"}
+    card_template = "educational_content/_card.html"
 
     def get_base_queryset(self):
         return public_content_list(self.request.user)
@@ -51,4 +52,5 @@ class ContentDetailView(PublicDetailView):
 
     def get_related(self, obj):
         primary = next((a for a in obj.public_attachments if a.is_primary), None)
-        return {"related_items": list(related_content(obj, self.request.user)), "primary_attachment": primary}
+        return {"related_items": list(related_content(obj, self.request.user)), "primary_attachment": primary,
+                "related_card": "educational_content/_card.html"}

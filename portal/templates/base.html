@@ -25,7 +25,7 @@
   {% if seo.jsonld %}{{ seo.jsonld|ld_json }}{% endif %}
   <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
-  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=11">
+  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=14">
   <script>document.documentElement.classList.add("js")</script>
   {% block head_extra %}{% endblock %}
 </head>
@@ -39,22 +39,20 @@
   <div class="topbar__links">
     {% for ph in SITE.contact.phones %}{% if ph %}<span><svg class="ico"><use href="#i-phone"/></svg> {{ ph }}</span>{% endif %}{% endfor %}
     {% for em in SITE.contact.emails %}{% if em %}<a href="mailto:{{ em }}"><svg class="ico"><use href="#i-mail"/></svg> {{ em }}</a>{% endif %}{% endfor %}
-    <a href="{% url 'core:about' %}">درباره ما</a>
-    <a href="{% url 'contact:form' %}">ارتباط با ما</a>
   </div>
 </div></div>{% endblock %}
 
 <header class="site-header"><div class="wrap">
   <button class="menu-toggle" type="button" aria-controls="main-nav" aria-expanded="false" aria-label="منو"><svg class="ico"><use href="#i-menu"/></svg></button>
   <a class="brand" href="{% url 'core:home' %}">
-    <img src="{% static SITE.assets.logo %}" alt="" width="48" height="48">
+    {% include "core/_emblem.html" with size=48 %}
     <span class="brand__title">{{ SITE.header.title }}<span class="brand__sub">{{ SITE.header.subtitle }}</span></span>
   </a>
   <div class="header-tools">
     {% if SITE.features.search %}
     <form class="search" data-search role="search" method="get" action="{% url 'core:search' %}">
       <label class="sr-only" for="q">جستجو</label>
-      <input id="q" name="q" type="search" minlength="2" maxlength="100" placeholder="جستجو در پرتال…" autocomplete="off">
+      <input id="q" name="q" type="search" minlength="2" maxlength="100" placeholder="جستجو در پورتال…" autocomplete="off">
       <button type="button" class="search__clear" aria-label="پاک‌کردن و بستن جستجو" title="پاک‌کردن و بستن"><svg class="ico"><use href="#i-close"/></svg></button>
       <button type="submit" class="search__go" aria-label="جستجو" aria-expanded="false"><svg class="ico"><use href="#i-search"/></svg></button>
     </form>{% endif %}
@@ -86,7 +84,7 @@
 {% block footer %}<footer class="site-footer">
   <div class="wrap footer-grid">
     <div>
-      <div class="footer-brand"><img src="{% static SITE.assets.logo %}" alt="" width="44" height="44"><span>{{ SITE.identity.short_name }}</span></div>
+      <div class="footer-brand">{% include "core/_emblem.html" with size=44 %}<span>{{ SITE.identity.short_name }}</span></div>
       <p>{{ SITE.footer.about_text }}</p>
       {% for s in SITE.social %}{% if forloop.first %}<div class="social">{% endif %}{% if s.url %}<a href="{{ s.url }}" rel="noopener nofollow" target="_blank">{{ s.title }}</a>{% endif %}{% if forloop.last %}</div>{% endif %}{% endfor %}
     </div>
@@ -100,6 +98,7 @@
         <li><a href="{% url 'question_bank:list' %}">بانک سؤالات</a></li>
         <li><a href="{% url 'festivals:list' %}">جشنواره‌ها و فراخوان‌ها</a></li>
         <li><a href="{% url 'core:about' %}">درباره ما</a></li>
+        <li><a href="{% url 'contact:form' %}">ارتباط با ما</a></li>
       </ul>
     </div>
     <div>
@@ -126,5 +125,5 @@
   {% else %}<a href="{% url 'accounts:login' %}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>ورود</span></a>{% endif %}
 </nav>
 <button class="to-top" type="button" aria-label="رفتن به بالای صفحه" title="رفتن به بالا" hidden><svg class="ico" aria-hidden="true"><use href="#i-top"/></svg></button>
-<script src="{% static 'js/site.js' %}?v=11" defer></script>
+<script src="{% static 'js/site.js' %}?v=12" defer></script>
 </body></html>

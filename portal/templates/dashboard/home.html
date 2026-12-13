@@ -4,7 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>سلام، {{ request.user.get_full_name|default:request.user.username }} 👋</h1>
-  <p class="muted">{% if is_admin %}خلاصهٔ وضعیت پرتال، ترافیک و سرور در یک نگاه.{% else %}وضعیت محتوایی که شما ثبت کرده‌اید.{% endif %}</p></div>
+  <p class="muted">{% if is_admin %}خلاصهٔ وضعیت پورتال، ترافیک و سرور در یک نگاه.{% else %}وضعیت محتوایی که شما ثبت کرده‌اید.{% endif %}</p></div>
   <div class="page-head__actions">
     {% for c in cards %}{% if c.can_create and forloop.counter <= 3 %}<a class="btn btn--primary btn--sm" href="{% url 'dashboard:'|add:c.module.url_name|add:'_create' %}"><svg class="ico"><use href="#d-plus"/></svg>{{ c.module.title }}</a>{% endif %}{% endfor %}
   </div>

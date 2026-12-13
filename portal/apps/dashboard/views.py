@@ -427,17 +427,55 @@ class ModuleFormView(ModuleMixin, TemplateView):
         },
     }
 
+    # فیلدهای اصلیِ هر بخش به‌ترتیب نمایش (بالای فرم). هرچه اینجا نباشد در «تنظیمات بیشتر» پایین فرم می‌رود؛
+    # فیلد اجباریِ بدون مقدار پیش‌فرض خودکار به بالا می‌آید تا کسی از قلم نیندازدش.
+    PRIMARY_FIELDS = {
+        "news": ("title", "cover_image", "body", "summary"),
+        "educational-content": ("title", "subtitle", "cover_image", "summary", "body", "resource_kind", "course", "course_new",
+                                "course_new_stage", "grade", "study_field", "chapter_new", "topic_new"),
+        "question-bank": ("title", "summary", "course", "course_new", "course_new_stage", "grade", "study_field",
+                          "chapter_new", "topic_new", "academic_year_new"),
+        "webinars": ("title", "cover_image", "summary", "body", "starts_at", "ends_at"),
+        "teacher-resources": ("title", "cover_image", "summary", "body", "resource_type", "stages", "grades", "courses",
+                              "course_new", "course_new_stage"),
+        "festivals": ("title", "cover_image", "summary", "body", "festival_type", "starts_on", "submission_deadline", "ends_on"),
+        "reports": ("title", "summary", "body", "category", "report_date"),
+        "pages": ("title", "lead", "body"),
+        "organizations": ("name", "kind", "image", "summary", "description"),
+        "educational-groups": ("name", "stage", "course", "course_new", "image", "summary", "description"),
+    }
+    DEFAULT_PRIMARY = ("title", "name", "cover_image", "image", "summary", "lead", "body", "description")
+    PUBLISH_FIELDS = ("status", "visibility", "published_at")
+
     def layout(self, form):
-        placed = {n for _t, names in self.SIDE_GROUPS for n in names}
-        main = [f for f in form.visible_fields() if f.name not in placed]
-        side = []
-        for title, names in self.SIDE_GROUPS:
-            fields = [form[n] for n in names if n in form.fields and not form[n].is_hidden]
+        """→ (فیلدهای اصلی، گروه‌های «تنظیمات بیشتر»، خلاصهٔ وضعیت برای سرتیتر آن)."""
+        visible = {f.name: f for f in form.visible_fields()}
+        wanted = self.PRIMARY_FIELDS.get(self.module.key, self.DEFAULT_PRIMARY)
+        names = [n for n in wanted if n in visible]
+        for n, f in visible.items():  # اجباریِ بدون مقدار پیش‌فرض (مثلاً «درس») همیشه بالا؛ اجباری‌های دارای پیش‌فرض (اولویت، وضعیت) در «بیشتر»
+            has_default = form.initial.get(n) not in (None, "") or f.field.initial not in (None, "")
+            if n not in names and f.field.required and not has_default and n not in self.PUBLISH_FIELDS and f.widget_type != "checkbox":
+                names.append(n)
+        main = [visible[n] for n in names]
+        placed = {n for _t, ns in self.SIDE_GROUPS for n in ns}
+        groups = []
+        for title, ns in self.SIDE_GROUPS:
+            fields = [visible[n] for n in ns if n in visible and n not in names]
+            if title == "نشانی و سئو":  # «اطلاعات تکمیلی» (بقیهٔ فیلدهای مخصوص هر بخش) قبل از سئو
+                rest = [f for n, f in visible.items() if n not in names and n not in placed]
+                if rest:
+                    groups.append({"title": "اطلاعات تکمیلی", "fields": rest, "has_err": any(f.errors for f in rest)})
             if fields:
-                has_err = any(f.errors for f in fields)
-                side.append({"title": title, "fields": fields, "collapsible": title in self.COLLAPSED_GROUPS,
-                             "open": has_err or title not in self.COLLAPSED_GROUPS})
-        return main, side
+                groups.append({"title": title, "fields": fields, "has_err": any(f.errors for f in fields)})
+        status = []
+        for key in ("status", "visibility"):
+            f = form.fields.get(key)
+            if f is not None and key in visible:
+                val = form[key].value()
+                label = dict(f.choices).get(val) or dict(f.choices).get(str(val))
+                if label:
+                    status.append(str(label))
+        return main, groups, " · ".join(status)
 
     def error_summary(self, form, formsets):
         """فهرست خطاها با نام فارسی فیلد، برای نمایش بالای فرم و پرش به فیلد."""
@@ -462,14 +500,15 @@ class ModuleFormView(ModuleMixin, TemplateView):
         media = form.media
         for fs in formsets.values():
             media += fs.media  # جاوااسکریپت/CSS ویجت‌ها (ویرایشگر، انتخابگر تاریخ) یک‌بار و بدون تکرار
-        main, side = self.layout(form)
+        main, more, more_summary = self.layout(form)
         blocks = [
             {"name": n, "fs": fs, "title": fs.model._meta.verbose_name_plural,
              **{"hint": "", "add_label": "افزودن ردیف", "advanced": ""}, **self.FORMSET_TEXTS.get(n, {})}
             for n, fs in formsets.items()
         ]
         ctx = self.get_context_data(
-            form=form, formsets=formsets, formset_blocks=blocks, main_fields=main, side_groups=side,
+            form=form, formsets=formsets, formset_blocks=blocks, main_fields=main, more_groups=more, more_summary=more_summary,
+            more_open=any(g["has_err"] for g in more),
             obj=self.obj, is_new=self.is_new, media=media,
             error_list=self.error_summary(form, formsets) if (form.is_bound and status >= 400) else [],
             can_preview=bool(self.obj is not None and hasattr(self.obj, "get_absolute_url")),

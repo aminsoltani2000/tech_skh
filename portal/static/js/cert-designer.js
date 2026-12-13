@@ -136,11 +136,13 @@
     el.paras.forEach(function (p) {
       var d = h('div', {});
       if (p.a) d.style.textAlign = p.a;
+      if (p.d) d.style.direction = p.d;
       if (!p.r.length) d.appendChild(document.createElement('br'));
       p.r.forEach(function (r) {
         var s = h('span', {text: substitute(r.t)});
         if (r.b) s.style.fontWeight = '700';
-        if (r.u) s.style.textDecoration = 'underline';
+        if (r.i) s.style.fontStyle = 'italic';
+        if (r.u || r.k) s.style.textDecoration = ((r.u ? 'underline ' : '') + (r.k ? 'line-through' : '')).trim();
         if (r.f) s.style.fontFamily = "'CF-" + r.f + "'";
         if (r.s) s.style.fontSize = r.s + 'em';
         if (r.c) s.style.color = r.c;
@@ -425,6 +427,38 @@
       b.addEventListener('click', function () { rte.focus(); fn(); sync(); });
       return b;
     }
+    /* جهت بند: روی همهٔ بندهایی که انتخاب لمسشان کرده (یا بندِ مکان‌نما). همراه جهت، اگر ترازِ بند
+       راست/چپ است به سمت شروعِ جهت تازه می‌رود (مثل Word)؛ وسط‌چین و دوطرفه دست نمی‌خورند. */
+    function topBlock(n) {
+      while (n && n.parentNode !== rte) n = n.parentNode;
+      return n || null;
+    }
+    function setDir(dir) {
+      var s = window.getSelection();
+      if (!s || !s.rangeCount || !rte.contains(s.anchorNode)) return;
+      var rg = s.getRangeAt(0), kids = rte.childNodes;
+      function edge(node, off, back) {
+        if (node !== rte) return topBlock(node);
+        return kids[Math.max(0, Math.min(kids.length - 1, back ? off - 1 : off))] || null;
+      }
+      var a = edge(rg.startContainer, rg.startOffset, false), b = edge(rg.endContainer, rg.endOffset, true);
+      if (!a || a.nodeType !== 1 || !b || b.nodeType !== 1) {   // متن بدون بند (div) اطراف آن
+        exec('formatBlock', 'div');
+        rg = s.getRangeAt(0);
+        a = edge(rg.startContainer, rg.startOffset, false); b = edge(rg.endContainer, rg.endOffset, true);
+      }
+      if (!a || !b) return;
+      var on = false;
+      Array.prototype.slice.call(kids).forEach(function (blk) {
+        if (blk === a) on = true;
+        if (on && blk.nodeType === 1) {
+          blk.style.direction = dir;
+          var al = blk.style.textAlign || el.align;
+          if (al === 'right' || al === 'left') blk.style.textAlign = dir === 'ltr' ? 'left' : 'right';
+        }
+        if (blk === b) on = false;
+      });
+    }
     document.execCommand('styleWithCSS', false, true);
     document.execCommand('defaultParagraphSeparator', false, 'div');
     var fontSel = selectInput([['', 'فونت…']].concat(INIT.fonts.map(function (f) { return ['CF-' + f.family, f.label]; })), '', function (v) { if (v) { rte.focus(); restore(); exec('fontName', v); sync(); } fontSel.value = ''; });
@@ -435,13 +469,16 @@
     function restore() { if (lastRange) { var s = window.getSelection(); s.removeAllRanges(); s.addRange(lastRange); } }
     fontSel.addEventListener('mousedown', remember); sizeSel.addEventListener('mousedown', remember);
     var tb = h('div', {class: 'cd-toolbar', role: 'toolbar'}, [
-      btn('B', 'بولد', function () { exec('bold'); }, 'cd-tb--b'), btn('U', 'زیرخط', function () { exec('underline'); }, 'cd-tb--u'),
+      btn('B', 'بولد', function () { exec('bold'); }, 'cd-tb--b'), btn('I', 'ایتالیک (کج)', function () { exec('italic'); }, 'cd-tb--i'),
+      btn('U', 'زیرخط', function () { exec('underline'); }, 'cd-tb--u'), btn('S', 'خط‌خورده', function () { exec('strikeThrough'); }, 'cd-tb--s'),
       btn('⇥', 'راست‌چین', function () { exec('justifyRight'); }), btn('≡', 'وسط‌چین', function () { exec('justifyCenter'); }),
       btn('⇤', 'چپ‌چین', function () { exec('justifyLeft'); }), btn('☰', 'دوطرفه', function () { exec('justifyFull'); }),
+      btn('RTL', 'جهت بند: راست‌به‌چپ (فارسی)', function () { setDir('rtl'); }, 'cd-tb--dir'),
+      btn('LTR', 'جهت بند: چپ‌به‌راست (انگلیسی)', function () { setDir('ltr'); }, 'cd-tb--dir'),
       fontSel, sizeSel, colorIn, btn('✕', 'پاک‌کردن قالب‌بندی بخش انتخاب‌شده', function () { exec('removeFormat'); }),
     ]);
     P.appendChild(h('div', {class: 'cd-rte-wrap'}, [tb, rte,
-      h('small', {class: 'muted', text: 'متغیرها را به شکل {نام} بنویسید یا از فهرست «متغیرها» بزنید. قالب‌بندی روی متن انتخاب‌شده اعمال می‌شود؛ تراز روی بندی که مکان‌نما در آن است.'})]));
+      h('small', {class: 'muted', text: 'متغیرها را به شکل {نام} بنویسید یا از فهرست «متغیرها» بزنید. قالب‌بندی روی متن انتخاب‌شده اعمال می‌شود؛ تراز و جهت (RTL/LTR) روی بندی که مکان‌نما در آن است (برای بند انگلیسی «LTR» را بزنید).'})]));
   }
   function insertVariable(name) {
     var tag = '{' + name + '}', el = selected();

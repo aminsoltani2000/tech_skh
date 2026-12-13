@@ -1,30 +1,29 @@
 from django import forms
-from django.forms import inlineformset_factory
 
 from apps.core.forms import PublicFilterForm, RoleAwareModelForm
-from apps.curriculum.models import Course, Grade, StudyField
+from apps.curriculum.models import Course, Grade, Stage, StudyField
 
-from .models import Difficulty, Question, QuestionOption, QuestionType
+from .models import Question
 
 
 class QuestionFilterForm(PublicFilterForm):
+    stage = forms.ModelChoiceField(Stage.objects.filter(is_active=True), to_field_name="slug", required=False, empty_label="همهٔ مقاطع")
     course = forms.ModelChoiceField(Course.objects.filter(is_active=True).select_related("stage"), required=False, empty_label="همهٔ دروس")
     grade = forms.ModelChoiceField(Grade.objects.select_related("stage"), required=False, empty_label="همهٔ پایه‌ها")
     study_field = forms.ModelChoiceField(StudyField.objects.filter(is_active=True), to_field_name="slug", required=False, empty_label="همهٔ رشته‌ها")
-    question_type = forms.ChoiceField(choices=[("", "همهٔ انواع"), *QuestionType.choices], required=False)
-    difficulty = forms.ChoiceField(choices=[("", "همهٔ سطوح"), *Difficulty.choices], required=False)
 
 
 class QuestionForm(RoleAwareModelForm):
     class Meta:
         model = Question
         fields = [
-            "text", "question_type", "difficulty", "score", "estimated_minutes", "answer", "course", "grade",
-            "study_field", "chapter", "topic", "source", "academic_year", "author", "tags", "organizations", "groups",
-            "status", "visibility", "published_at",
+            "title", "summary", "course", "grade", "study_field", "chapter", "topic", "source", "academic_year",
+            "author", "tags", "organizations", "groups", "status", "visibility", "published_at",
         ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["title"].widget.attrs.update(placeholder="مثال: نمونه سؤال شیمی یازدهم تجربی فصل ۱ و ۲ و ۳")
+        self.fields["summary"].widget.attrs.update(rows=4)
+        self.fields["summary"].required = True
 
-OptionFormSet = inlineformset_factory(
-    Question, QuestionOption, fields=("text", "image", "is_correct", "order"), extra=4, can_delete=True
-)

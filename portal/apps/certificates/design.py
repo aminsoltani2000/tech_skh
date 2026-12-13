@@ -13,8 +13,8 @@
 (شماره گواهی، تاریخ صدور، کد استعلام، عنوان گواهی)، وگرنه نام یکی از ستون‌های فایل اکسل است.
 
 متن قالب «غنی» ولی ساده است (نه به پیچیدگی Word): هر عنصر متنی فهرستی از «بند» (paras) دارد؛
-هر بند تراز خودش را دارد (راست/وسط/چپ/دو‌طرفه) و از «تکه»‌هایی (runs) ساخته شده که هر کدام می‌توانند
-بولد، زیرخط‌دار، فونت/اندازه/رنگ متفاوت داشته باشند:
+هر بند تراز خودش (a) و جهت خودش (d: rtl/ltr) را دارد و از «تکه»‌هایی (runs) ساخته شده که هر کدام می‌توانند
+بولد (b)، ایتالیک (i)، زیرخط‌دار (u)، خط‌خورده (k)، فونت/اندازه/رنگ متفاوت داشته باشند:
 
     {"a": "center", "r": [{"t": "سلام ", "b": 0}, {"t": "{نام}", "b": 1, "u": 1, "f": "Amiri", "s": 1.3, "c": "#8a6a1f"}]}
 
@@ -26,6 +26,7 @@ import unicodedata
 
 ELEMENT_TYPES = ("text", "signature", "stamp", "qr")
 ALIGNS = ("right", "center", "left", "justify")
+DIRS = ("rtl", "ltr")          # جهت بند: راست‌به‌چپ / چپ‌به‌راست (خالی = راست‌به‌چپ)
 MAX_ELEMENTS = 40
 MAX_TEXT = 2000
 COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -159,6 +160,10 @@ def clean_paras(raw, allowed_families, text_fallback=""):
                 run["b"] = 1
             if r.get("u"):
                 run["u"] = 1
+            if r.get("i"):
+                run["i"] = 1
+            if r.get("k"):
+                run["k"] = 1
             if f in fams:
                 run["f"] = f
             s = _num(r.get("s"), RUN_SCALE_MIN, RUN_SCALE_MAX, 1.0)
@@ -171,7 +176,10 @@ def clean_paras(raw, allowed_families, text_fallback=""):
                 runs[-1]["t"] += run["t"]
             else:
                 runs.append(run)
-        out.append({"a": a if a in ALIGNS else "", "r": runs})
+        para = {"a": a if a in ALIGNS else "", "r": runs}
+        if p.get("d") in DIRS:
+            para["d"] = p["d"]
+        out.append(para)
     while len(out) > 1 and not out[-1]["r"]:   # بندهای خالی انتهایی
         out.pop()
     return out, None

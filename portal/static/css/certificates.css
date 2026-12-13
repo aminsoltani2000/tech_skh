@@ -66,7 +66,7 @@ li.cert-p{padding:6px 10px;background:#fff7e6;border-inline-start:3px solid #e0a
 .cd-toolbar{display:flex;flex-wrap:wrap;gap:4px;align-items:center;background:#f7f9fb;border:1px solid var(--line,#cfd8e0);border-bottom:0;padding:5px}
 .cd-toolbar select{width:auto!important;padding:3px 6px!important;font-size:.82rem}
 .cd-tb{min-width:30px;height:30px;border:1px solid var(--line,#cfd8e0);background:#fff;font:inherit;font-size:.9rem;cursor:pointer;padding:0 6px;line-height:1}
-.cd-tb:hover{border-color:var(--primary,#187c9e)}.cd-tb--b{font-weight:900}.cd-tb--u{text-decoration:underline}
+.cd-tb:hover{border-color:var(--primary,#187c9e)}.cd-tb--b{font-weight:900}.cd-tb--u{text-decoration:underline}.cd-tb--i{font-style:italic;font-family:serif;font-weight:700}.cd-tb--s{text-decoration:line-through}.cd-tb--dir{font-size:.68rem;font-weight:700;letter-spacing:.3px;direction:ltr}
 .cd-tb--color{padding:2px!important;width:34px;cursor:pointer}
 .cd-rte{min-height:120px;max-height:260px;overflow:auto;border:1px solid var(--line,#cfd8e0);background:#fff;padding:8px 10px;font-size:15px;line-height:1.9;outline:0}
 .cd-rte:focus{border-color:var(--primary,#187c9e);box-shadow:0 0 0 2px rgba(24,124,158,.18)}
@@ -351,7 +351,9 @@ a.wz__link:hover .wz__num{transform:scale(1.08)}
 .cd-excel>summary,.cd-drawer>summary{cursor:pointer;padding:8px 10px;font-weight:700;font-size:.9rem}
 .cd-excel.is-hot{border-color:#1f8f5f;background:#f3fbf6;box-shadow:0 0 0 2px rgba(31,143,95,.15)}
 .cd-excel>.muted,.cd-excel>.cd-chips{margin:0 10px 10px}
-.cd-drawer__body{padding:4px 10px 12px;display:grid;gap:8px}
+.cd-drawer__body{padding:4px 10px 12px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+/* انتخابگر تاریخ شمسی داخل کشوی کناری: به‌جای حداقل‌عرض ۲۴۰px هم‌عرض کشو شود و بیرون نزند */
+.cd-drawer__body .jp-field{display:flex;width:100%;min-width:0}
 .cd-drawer__field input,.cd-drawer__field select,.cd-drawer__body input[type=text]{width:100%}
 .cd-foot{display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line,#dde4ea)}
 .cd-pick{width:100%;justify-content:flex-start}

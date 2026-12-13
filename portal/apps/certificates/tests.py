@@ -147,6 +147,18 @@ class DesignTests(TestCase):
         self.assertEqual(paras[0]["a"], "")
         self.assertEqual(paras[0]["r"], [{"t": "ab", "b": 1}, {"t": "c"}])
 
+    def test_rich_italic_strike_direction_kept_and_cleaned(self):
+        paras, err = design.clean_paras([
+            {"a": "left", "d": "ltr", "r": [{"t": "a", "i": 1}, {"t": "b", "i": 1, "k": 1}, {"t": "c", "i": 0}]},
+            {"d": "sideways", "r": [{"t": "x"}]},
+            {"d": "rtl", "r": [{"t": "y"}]},
+        ], [])
+        self.assertIsNone(err)
+        self.assertEqual(paras[0]["d"], "ltr")
+        self.assertEqual(paras[0]["r"], [{"t": "a", "i": 1}, {"t": "b", "i": 1, "k": 1}, {"t": "c"}])
+        self.assertNotIn("d", paras[1])             # جهت نامعتبر حذف می‌شود
+        self.assertEqual(paras[2]["d"], "rtl")
+
     def test_unknown_signer_rejected(self):
         _, err = design.clean_design([{"type": "signature", "signer": 99}], [], "", allowed_signer_ids={1})
         self.assertTrue(err)
@@ -239,6 +251,38 @@ class RenderTests(TestCase):
         # بیرون از کادر (۳۵٪ چپ تصویر) هیچ پیکسل غیرسفیدی نباید باشد
         left = img.crop((0, 0, int(img.width * 0.34), img.height))
         self.assertIsNone(Image.eval(left.convert("L"), lambda p: 255 - p).getbbox())
+
+    def _text(self, paras, **kw):
+        el = {"type": "text", "x": .5, "y": .5, "w": .8, "h": .3, "size": .06, "multiline": True, "align": "left"}
+        el.update(kw)
+        el["paras"] = paras
+        return self.render([el], size=(1400, 500))
+
+    def test_italic_and_strike_change_pixels(self):
+        plain = self._text([{"r": [{"t": "سلام دنیا Hello"}]}])
+        italic = self._text([{"r": [{"t": "سلام دنیا Hello", "i": 1}]}])
+        strike = self._text([{"r": [{"t": "سلام دنیا Hello", "k": 1}]}])
+        self.assertNotEqual(plain.tobytes(), italic.tobytes())
+        self.assertNotEqual(plain.tobytes(), strike.tobytes())
+        self.assertNotEqual(italic.tobytes(), strike.tobytes())
+
+    def test_ltr_paragraph_matches_rtl_for_persian_only_line(self):
+        # یک خط کاملاً فارسی با چپ‌چین: جهت بند نباید ترتیب کلمه‌ها را عوض کند
+        runs = [{"t": "سلام دنیای زیبا ۱۲۳ و متن "}, {"t": "کج", "i": 1}]
+        rtl = self._text([{"a": "left", "d": "rtl", "r": runs}])
+        ltr = self._text([{"a": "left", "d": "ltr", "r": runs}])
+        self.assertEqual(rtl.tobytes(), ltr.tobytes())
+
+    def test_ltr_paragraph_orders_latin_left_to_right_and_aligns_start(self):
+        runs = [{"t": "Hello World"}]
+        rtl = self._text([{"d": "rtl", "r": runs}], align="right")
+        ltr = self._text([{"d": "ltr", "r": runs}], align="left")
+        # بند انگلیسی LTR با چپ‌چین = آینهٔ بند RTL با راست‌چین
+        self.assertNotEqual(ltr.tobytes(), self.render([], size=(1400, 500)).tobytes())
+        bb_r = Image.eval(rtl.convert("L"), lambda p: 255 - p).getbbox()
+        bb_l = Image.eval(ltr.convert("L"), lambda p: 255 - p).getbbox()
+        self.assertGreater(bb_r[0], 700)      # راست‌چین: متن در نیمهٔ راست
+        self.assertLess(bb_l[2], 700)         # چپ‌چین LTR: متن در نیمهٔ چپ
 
     def test_value_sanitised(self):
         self.assertEqual(rendering.clean_value("a\u202eb\x00c"), "ab c")

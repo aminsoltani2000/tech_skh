@@ -170,14 +170,37 @@ class BulkTests(BaseTestCase):
 
 
 class FormUxTests(BaseTestCase):
-    def test_seo_group_collapsed_by_default_and_attachment_extras_folded(self):
+    def test_more_settings_collapsed_by_default_and_attachment_extras_folded(self):
         self.login(self.admin)
         html = self.client.get(reverse("dashboard:news_create")).content.decode()
-        m = re.search(r'<details class="panel panel--side panel--fold"([^>]*)>', html)
+        m = re.search(r'<details class="more" data-more([^>]*)>', html)
         self.assertIsNotNone(m)
         self.assertNotIn("open", m.group(1))
+        self.assertIn("تنظیمات بیشتر", html)
         self.assertIn('class="fs-more"', html)
         self.assertIn("گزینه‌های بیشتر", html)
+
+    def test_news_form_main_fields_and_more_settings(self):
+        self.login(self.admin)
+        ctx = self.client.get(reverse("dashboard:news_create")).context
+        self.assertEqual([f.name for f in ctx["main_fields"]], ["title", "cover_image", "body", "summary"])
+        more = {f.name for g in ctx["more_groups"] for f in g["fields"]}
+        for n in ("status", "visibility", "priority", "slug", "tags", "meta_title", "cover_alt", "subtitle"):
+            self.assertIn(n, more)
+
+    def test_webinar_and_content_main_fields(self):
+        self.login(self.admin)
+        w = [f.name for f in self.client.get(reverse("dashboard:webinars_create")).context["main_fields"]]
+        self.assertEqual(w[:6], ["title", "cover_image", "summary", "body", "starts_at", "ends_at"])
+        c = [f.name for f in self.client.get(reverse("dashboard:educational_content_create")).context["main_fields"]]
+        for n in ("title", "cover_image", "resource_kind", "course", "chapter_new", "topic_new"):
+            self.assertIn(n, c)
+
+    def test_sidebar_has_collapsible_groups(self):
+        self.login(self.admin)
+        html = self.client.get(reverse("dashboard:home")).content.decode()
+        for g in ("reports", "content", "manage"):
+            self.assertIn(f'data-group="{g}"', html)
 
     def test_help_texts_present(self):
         self.login(self.admin)
@@ -191,12 +214,12 @@ class FormUxTests(BaseTestCase):
         self.assertContains(r, 'href="#id_title"', status_code=400)
         self.assertContains(r, "عنوان", status_code=400)
 
-    def test_seo_group_opens_when_it_has_errors(self):
+    def test_more_settings_opens_when_it_has_errors(self):
         self.login(self.admin)
         r = self.client.post(reverse("dashboard:news_create"), news_post(slug="bad slug with spaces!!"))
         self.assertEqual(r.status_code, 400)
         html = r.content.decode()
-        m = re.search(r'<details class="panel panel--side panel--fold"([^>]*)>', html)
+        m = re.search(r'<details class="more" data-more([^>]*)>', html)
         self.assertIn("open", m.group(1))
 
     def test_attachment_row_error_still_visible(self):

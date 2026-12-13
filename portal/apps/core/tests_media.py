@@ -91,7 +91,7 @@ class WidgetTests(BaseTestCase):
 
     def test_dashboard_page_loads_assets_once(self):
         self.login(self.admin)
-        html = self.client.get("/dashboard/question-bank/create/").content.decode()
+        html = self.client.get("/dashboard/news/create/").content.decode()
         for js in ("rte.js", "jalali-core.js", "jalali-picker.js"):
             self.assertEqual(html.count(f"/static/js/{js}"), 1, js)
         self.assertIn("formset-add.js", html)

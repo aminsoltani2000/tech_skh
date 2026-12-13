@@ -171,6 +171,20 @@ class CurriculumLinkedModel(models.Model):
     class Meta:
         abstract = True
 
+    @property
+    def classification_parts(self):
+        """مقطع ← پایه ← رشته ← درس (فقط مواردی که پر هستند) برای خط طبقه‌بندی زیر عنوان؛ مثل «متوسطه دوم · یازدهم · علوم تجربی · شیمی»."""
+        parts = []
+        if self.course_id:
+            parts.append(self.course.stage.name)
+        if self.grade_id:
+            parts.append(self.grade.name)
+        if self.study_field_id:
+            parts.append(self.study_field.name)
+        if self.course_id:
+            parts.append(self.course.name)
+        return parts
+
     def clean(self):
         super().clean()
         errors = {}

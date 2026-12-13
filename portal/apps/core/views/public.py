@@ -125,11 +125,30 @@ class MembersOnlyMixin(LoginRequiredMixin):
     raise_exception = False
 
 
-class PublicDetailView(SeoMixin, DetailView):
+class ViewCountMixin:
+    """شمارش بازدید صفحهٔ جزئیات (مشترک بین همهٔ DetailViewهای عمومی)."""
+
+    record_views = True
+
+    def count_view(self):
+        """شمارش بازدید: بدون ربات، یک‌بار در ۳۰ دقیقه برای هر آی‌پی، و هرگز باعث خطای صفحه نمی‌شود."""
+        if not (self.record_views and settings.SITE_CONFIG["features"].get("view_counter")):
+            return
+        ua = self.request.META.get("HTTP_USER_AGENT", "")
+        if BOT_RE.search(ua):
+            return
+        key = f"viewed:{type(self.object).__name__}:{self.object.pk}:{client_ip(self.request)}"
+        try:
+            if cache.add(key, 1, 1800):
+                record_view(self.object)
+        except Exception:  # noqa: BLE001 — شمارنده نباید صفحه را خراب کند
+            logger.exception("view counter failed")
+
+
+class PublicDetailView(ViewCountMixin, SeoMixin, DetailView):
     template_name = "core/public/detail.html"
     context_object_name = "object"
     slug_url_kwarg = "slug"
-    record_views = True
 
     def get_queryset(self):
         raise NotImplementedError
@@ -163,20 +182,6 @@ class PublicDetailView(SeoMixin, DetailView):
         if obj is None:
             return None
         return HttpResponsePermanentRedirect(obj.get_absolute_url())
-
-    def count_view(self):
-        """شمارش بازدید: بدون ربات، یک‌بار در ۳۰ دقیقه برای هر آی‌پی، و هرگز باعث خطای صفحه نمی‌شود."""
-        if not (self.record_views and settings.SITE_CONFIG["features"].get("view_counter")):
-            return
-        ua = self.request.META.get("HTTP_USER_AGENT", "")
-        if BOT_RE.search(ua):
-            return
-        key = f"viewed:{type(self.object).__name__}:{self.object.pk}:{client_ip(self.request)}"
-        try:
-            if cache.add(key, 1, 1800):
-                record_view(self.object)
-        except Exception:  # noqa: BLE001 — شمارنده نباید صفحه را خراب کند
-            logger.exception("view counter failed")
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)

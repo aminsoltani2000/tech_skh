@@ -150,6 +150,33 @@ class RoleAwareModelForm(forms.ModelForm):
                 new_fields.append("course_new_stage")
             self._insert_after(anchor, *new_fields)
 
+        # فصل / مبحث / سال تحصیلی: فهرستی در کار نیست؛ کاربر خودش تایپ می‌کند (درس همچنان از فهرست پیشنهادی انتخاب می‌شود)
+        inst = self.instance
+        if is_course_fk and "chapter" in self.fields:
+            del self.fields["chapter"]
+            self.fields["chapter_new"] = forms.CharField(
+                label="فصل", required=False, max_length=200,
+                help_text="عنوان فصل را بنویسید؛ مثلاً «فصل ۱ — مولکول‌ها در خدمت تندرستی». اگر چند فصل است، همین‌جا با «و» بنویسید.",
+                initial=inst.chapter.title if inst.pk and inst.chapter_id else "",
+            )
+            self._insert_after("grade" if "grade" in self.fields else "course", "chapter_new")
+        if is_course_fk and "topic" in self.fields:
+            del self.fields["topic"]
+            self.fields["topic_new"] = forms.CharField(
+                label="مبحث", required=False, max_length=200,
+                help_text="اختیاری؛ عنوان مبحث را بنویسید (برای ثبت مبحث، فصل هم لازم است).",
+                initial=inst.topic.title if inst.pk and inst.topic_id else "",
+            )
+            self._insert_after("chapter_new" if "chapter_new" in self.fields else "course", "topic_new")
+        if "academic_year" in self.fields:
+            del self.fields["academic_year"]
+            self.fields["academic_year_new"] = forms.CharField(
+                label="سال تحصیلی", required=False, max_length=20,
+                help_text="سال شروع را بنویسید؛ مثلاً ۱۴۰۵ یا ۱۴۰۵-۱۴۰۶.",
+                initial=f"{inst.academic_year.start_year}-{inst.academic_year.end_year}" if inst.pk and inst.academic_year_id else "",
+            )
+            self._insert_after("topic_new" if "topic_new" in self.fields else "course", "academic_year_new")
+
     def clean(self):
         cleaned = super().clean()
         # نویسنده: نام تایپ‌شده باید «نام و نام‌خانوادگی» باشد
@@ -166,7 +193,40 @@ class RoleAwareModelForm(forms.ModelForm):
         # درس دستی
         if getattr(self, "_course_fk", False) or getattr(self, "_course_m2m", False):
             self._clean_manual_course(cleaned)
+        self._clean_manual_curriculum(cleaned)
         return cleaned
+
+    def _clean_manual_curriculum(self, cleaned):
+        """فصل/مبحث/سال تحصیلیِ تایپ‌شده را اعتبارسنجی می‌کند (ساختنشان در save() انجام می‌شود)."""
+        import re
+
+        from .utils import normalize_fa
+
+        def clean_title(key):
+            return " ".join(normalize_fa(cleaned.get(key)).split())
+
+        self._new_chapter = clean_title("chapter_new") if "chapter_new" in self.fields else ""
+        self._new_topic = clean_title("topic_new") if "topic_new" in self.fields else ""
+        if self._new_chapter or self._new_topic:
+            if not (cleaned.get("course") or self._new_course_spec):
+                self.add_error("chapter_new" if self._new_chapter else "topic_new",
+                               "برای ثبت فصل/مبحث، اول درس را انتخاب کنید (یا نام درس جدید را بنویسید).")
+            elif self._new_topic and not self._new_chapter:
+                self.add_error("topic_new", "برای ثبت مبحث، فصل را هم بنویسید.")
+        self._new_year = None
+        raw = normalize_fa(cleaned.get("academic_year_new")) if "academic_year_new" in self.fields else ""
+        if raw:
+            digits = raw.translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+            m = re.fullmatch(r"(\d{4})(?:\s*[-/–]\s*(\d{4}))?", digits)
+            if not m or not 1300 <= int(m.group(1)) <= 1500 or (m.group(2) and int(m.group(2)) != int(m.group(1)) + 1):
+                self.add_error("academic_year_new", "سال تحصیلی را مثل ۱۴۰۶ یا ۱۴۰۶-۱۴۰۷ بنویسید.")
+            else:
+                self._new_year = int(m.group(1))
+        # فصل/مبحث از روی متن تایپ‌شده در save() ساخته می‌شوند؛ مقدار قدیمیِ روی شیء نباید با اعتبارسنجی مدل (تطابق فصل با درس) تداخل کند
+        if "chapter_new" in self.fields:
+            self.instance.chapter = None
+        if "topic_new" in self.fields:
+            self.instance.topic = None
 
     def _clean_manual_course(self, cleaned):
         from apps.curriculum.models import Stage
@@ -231,7 +291,42 @@ class RoleAwareModelForm(forms.ModelForm):
                 self.instance.author = get_or_create_person(*split_full_name(self.cleaned_data["author_new"]))
             if self._new_course_spec and getattr(self, "_course_fk", False):
                 self.instance.course = self._make_manual_course()
+            self._make_manual_curriculum()
         return super().save(commit)
+
+    def _make_manual_curriculum(self):
+        """فصل، مبحث و سال تحصیلیِ تایپ‌شده را می‌سازد (یا اگر قبلاً هست، همان را برمی‌گرداند)."""
+        from django.db.models import Max
+
+        from apps.curriculum.models import Chapter, Topic
+
+        from .models import AcademicYear
+
+        inst = self.instance
+        if "chapter_new" in self.fields and not self._new_chapter:
+            inst.chapter = None
+        if "topic_new" in self.fields and not (self._new_topic and self._new_chapter):
+            inst.topic = None
+        if "academic_year_new" in self.fields and not self._new_year:
+            inst.academic_year = None
+        if getattr(self, "_new_chapter", ""):
+            chapter = Chapter.objects.filter(course=inst.course, title=self._new_chapter).first()
+            if chapter is None:
+                top = Chapter.objects.filter(course=inst.course).aggregate(m=Max("order"))["m"]
+                chapter = Chapter.objects.create(
+                    course=inst.course, grade=getattr(inst, "grade", None), title=self._new_chapter,
+                    order=(top + 1) if top is not None else 0,
+                )
+            inst.chapter = chapter
+        if getattr(self, "_new_topic", ""):
+            chapter = inst.chapter
+            topic = Topic.objects.filter(chapter=chapter, title=self._new_topic).first()
+            if topic is None:
+                top = Topic.objects.filter(chapter=chapter).aggregate(m=Max("order"))["m"]
+                topic = Topic.objects.create(chapter=chapter, title=self._new_topic, order=(top + 1) if top is not None else 0)
+            inst.topic = topic
+        if getattr(self, "_new_year", None):
+            inst.academic_year, _ = AcademicYear.objects.get_or_create(start_year=self._new_year)
 
     def _save_m2m(self):
         super()._save_m2m()

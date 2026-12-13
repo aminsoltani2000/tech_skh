@@ -1,16 +1,18 @@
-from apps.core.selectors import content_detail, content_list
+from apps.core.selectors import content_detail, content_list, with_download_total
 
 from .models import EducationalContent
 
 
 def public_content_list(user):
-    return content_list(EducationalContent.objects.visible_to(user).select_related("course__stage", "grade"))
+    return with_download_total(
+        content_list(EducationalContent.objects.visible_to(user).select_related("course__stage", "grade", "study_field"))
+    )
 
 
 def content_detail_queryset(user):
-    return content_detail(
+    return with_download_total(content_detail(
         EducationalContent.objects.visible_to(user).select_related("course__stage", "grade", "study_field", "chapter", "topic")
-    ).prefetch_related("organizations", "groups")
+    ).prefetch_related("organizations", "groups"))
 
 
 def related_content(obj, user, limit=4):

@@ -1,13 +1,23 @@
 {% extends "base.html" %}
+{% load core_tags %}
 {% block content %}
-<h1>سؤال {{ question.code }}</h1>
-<p class="muted">{{ question.course.name }} ({{ question.course.stage.name }}){% if question.grade %} · {{ question.grade.name }}{% endif %}{% if question.chapter %} · {{ question.chapter.title }}{% endif %} · {{ question.get_difficulty_display }}</p>
-<div>{{ question.text|safe }}</div>
-{% if question.option_list %}<ol>{% for o in question.option_list %}
-  <li>{{ o.text|safe }}{% if show_answers and o.is_correct %} <strong>(گزینهٔ صحیح)</strong>{% endif %}</li>{% endfor %}</ol>{% endif %}
-{% if show_answers %}
-  {% if question.answer %}<h2>پاسخ</h2><div>{{ question.answer|safe }}</div>{% endif %}
-{% else %}
-  <p class="muted"><a href="{% url 'accounts:login' %}?next={{ request.path }}">برای دیدن پاسخ وارد شوید.</a></p>
-{% endif %}
+<article class="article">
+  <h1>{{ question.title }}</h1>
+  <p class="muted">{{ question.created_at|jdate }}{% if question.author %} · {{ question.author }}{% endif %}</p>
+  {% include "core/public/_classification.html" with obj=question %}
+  {% if question.chapter or question.topic %}<p class="muted">{% if question.chapter %}{{ question.chapter.title }}{% endif %}{% if question.topic %} · {{ question.topic.title }}{% endif %}</p>{% endif %}
+  <p class="post__meta">{% include "core/public/_stats.html" with obj=question %}</p>
+  {% if question.summary %}<p><strong>{{ question.summary }}</strong></p>{% endif %}
+  {% if primary_attachment %}<p><a class="btn" href="{% url 'core:download' primary_attachment.pk %}"><strong>دریافت فایل نمونه سؤال</strong></a> <span class="muted">({{ primary_attachment.download_count|fa_digits }} بار دریافت شده)</span></p>{% endif %}
+  {% if question.text %}<div>{{ question.text|safe }}</div>{# متن هنگام ذخیره با nh3 پاک‌سازی شده است #}{% endif %}
+  {% if question.option_list %}<ol>{% for o in question.option_list %}
+    <li>{{ o.text|safe }}{% if show_answers and o.is_correct %} <strong>(گزینهٔ صحیح)</strong>{% endif %}</li>{% endfor %}</ol>{% endif %}
+  {% include "core/public/_attachments.html" with object=question %}
+  {% if show_answers %}
+    {% if question.answer %}<h2>پاسخ</h2><div>{{ question.answer|safe }}</div>{% endif %}
+  {% elif question.answer or question.option_list %}
+    <p class="muted"><a href="{% url 'accounts:login' %}?next={{ request.path }}">برای دیدن پاسخ وارد شوید.</a></p>
+  {% endif %}
+  {% if question.tags.all %}<p>{% for t in question.tags.all %}<span class="card">{{ t.name }}</span> {% endfor %}</p>{% endif %}
+</article>
 {% endblock %}

@@ -33,7 +33,7 @@
   <li>
     {% if a.kind == "image" %}<img src="{{ a.file.url }}" alt="{{ a.title|default:a.caption }}" loading="lazy">
     {% else %}<a href="{% url 'core:download' a.pk %}"{% if a.external_url %} rel="noopener nofollow"{% endif %}>{{ a.title|default:a.original_name|default:"دریافت" }}</a>
-      <span class="muted">({{ a.get_kind_display }}{% if a.role != "general" %} · {{ a.get_role_display }}{% endif %})</span>{% endif %}
+      <span class="muted">({{ a.get_kind_display }}{% if a.role != "general" %} · {{ a.get_role_display }}{% endif %} · {{ a.download_count|fa_digits }} دریافت)</span>{% endif %}
   </li>
 {% endfor %}</ul></section>
 {% endif %}
