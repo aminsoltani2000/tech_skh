@@ -1,5 +1,4 @@
-
-# Python cache
+# Python
 __pycache__/
 *.py[cod]
 *.pyo
@@ -10,28 +9,70 @@ venv/
 env/
 ENV/
 
-# ZIP archives
-*.zip
+# Django
+*.log
+local_settings.py
 
-# Demo and temporary media
-portal/demo_media/
-demo_media/
+# Database
+*.sqlite3
+*.sqlite3-journal
+*.db
 
-# Local database
-portal/db.sqlite3
-db.sqlite3
-
-# Cache directories
-portal/cache/
-cache/
-
-# Environment variables and secrets
+# Secrets
 .env
 .env.*
 !.env.example
+!.env.*.example
 
-# IDE and OS files
+# Cache
+**/__pycache__/
+**/.cache/
+**/cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# User media
+portal/media/*
+!portal/media/.gitkeep
+
+# Demo files
+portal/demo_media/
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*.bak
+*.old
+*~
+
+# Archives
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+*.7z
+*.rar
+
+# IDE
 .idea/
 .vscode/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+
+# Build
+build/
+dist/
+*.egg-info/
+
+# OS
 .DS_Store
+Thumbs.db
 
