@@ -117,6 +117,12 @@ class Base(TestCase):
         t.save()
         return t
 
+    def age_form(self, seconds=30):
+        """شبیه‌سازی انسانی که فرم را چند ثانیه پیش باز کرده (وگرنه «ارسال فوق‌سریع» کپچا می‌خواهد)."""
+        s = self.client.session
+        s["cert_form_t"] = time.time() - seconds
+        s.save()
+
     def allow(self, user):
         """مدیر در فرم کاربر تیک «گواهی و تقدیرنامه» را برای این همکار می‌زند."""
         user.module_perms = [*user.module_perms, "certificates"]
@@ -599,10 +605,12 @@ class FlowTests(Base):
         self.client.logout()
         url = reverse("certificates:receipt", args=[proj.public_slug])
         self.assertEqual(self.client.get(url).status_code, 200)
+        self.age_form()
         r = self.client.post(url, {"code": "۰۴۹۹۳۷۰۸۹۹"})   # ارقام فارسی
         self.assertRedirects(r, reverse("certificates:receipt_result", args=[proj.public_slug]), fetch_redirect_response=False)
         page = self.client.get(reverse("certificates:receipt_result", args=[proj.public_slug]))
-        self.assertContains(page, "CERT-۱۴۰۵-۰۰۰۱")
+        self.assertNotContains(page, "CERT-")                 # شمارهٔ گواهی (دیتابیس) به فرد نشان داده نمی‌شود
+        self.assertContains(page, "علی رضایی ـ ۱۴۰۵")          # عنوان چاپ = همان نام دانلود
         self.assertNotContains(page, "0499370899")
         img = self.client.get(reverse("certificates:receipt_image", args=[proj.public_slug]))
         self.assertEqual(img["Content-Type"], "image/jpeg")
@@ -611,6 +619,9 @@ class FlowTests(Base):
         self.assertTrue(b"".join(png.streaming_content).startswith(b"\x89PNG"))
         pdf = self.client.get(reverse("certificates:receipt_download", args=[proj.public_slug, "pdf"]))
         self.assertTrue(b"".join(pdf.streaming_content).startswith(b"%PDF"))
+        from urllib.parse import quote
+        self.assertIn(quote("دورهٔ هوش مصنوعی ـ علی رضایی ـ ۱۴۰۵.pdf"), pdf["Content-Disposition"])
+        self.assertNotIn("CERT", pdf["Content-Disposition"])
         # دومی با شمارهٔ پرسنلی
         self.client.cookies.clear()
         r = self.client.post(url, {"code": "1002"})
@@ -630,9 +641,13 @@ class FlowTests(Base):
         proj = self._active()
         self.client.logout()
         url = reverse("certificates:receipt", args=[proj.public_slug])
-        for _ in range(6):
+        for _ in range(3):
             r = self.client.post(url, {"code": "9999999999"})
             self.assertContains(r, "پیدا نشد")
+            self.assertNotContains(r, "data-captcha-img")             # تا اینجا کپچا لازم نیست
+        for _ in range(3):                                            # از ناموفق چهارم کپچا لازم است؛ حدس غلط هم ناموفق حساب می‌شود
+            r = self.client.post(url, {"code": "9999999999", "captcha": "00000"})
+            self.assertContains(r, "کد تصویر درست نبود")
         r = self.client.post(url, {"code": "0499370899"})     # حتی کد درست هم قفل است
         self.assertEqual(r.status_code, 429)
 
@@ -759,6 +774,23 @@ class DesignerTests(Base):
         r = self.client.get(reverse("certs:template_design", args=[self.tpl.pk]))
         self.assertEqual(r.status_code, 200)
         self.assertContains(r, "designer-data")
+
+    def test_own_locked_template_is_not_reported_as_someone_elses(self):
+        """قالبِ خودِ کاربر که در پروژهٔ فعال قفل شده، نباید پیام «کاربر دیگری ساخته» بدهد (فقط پیام قفل)."""
+        CertProject.objects.create(owner=self.author, title="پروژهٔ فعال", template=self.tpl, status="active")
+        r = self.client.get(reverse("certs:template_design", args=[self.tpl.pk]))
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, "کاربر دیگری ساخته")
+        self.assertContains(r, "این قالب شماست")
+        self.assertFalse(r.context["editable"])
+        self.assertTrue(r.context["can_edit"])
+        lst = self.client.get(reverse("certs:templates"))
+        self.assertTrue(lst.context["templates"][0].locked)
+
+    def test_own_unlocked_template_is_editable_without_warning(self):
+        r = self.client.get(reverse("certs:template_design", args=[self.tpl.pk]))
+        self.assertTrue(r.context["editable"])
+        self.assertNotContains(r, "کاربر دیگری ساخته")
 
     def test_duplicate_template(self):
         r = self.client.post(reverse("certs:template_duplicate", args=[self.tpl.pk]))
@@ -894,10 +926,13 @@ class WizardTests(Base):
         self.new()
         proj = CertProject.objects.get()
         url = reverse("certs:project_settings", args=[proj.pk])
-        self.client.post(url, {"step": "publish", "title": "عنوان نو", "letter_mode": "fixed", "letter_number": "556575",
-                               "letter_serial": "۲۱", "letter_serial_increment": "on",
+        CertProject.objects.filter(pk=proj.pk).update(letter_mode="fixed", letter_number="556575", letter_serial="21",
+                                                      letter_serial_increment=True)      # همان‌طور که طراح ذخیره می‌کند
+        self.client.post(url, {"step": "publish", "title": "عنوان نو", "letter_mode": "fixed", "letter_number": "999",
+                               "letter_serial": "۵", "letter_serial_increment": "",
                                "issue_date": "2026-12-01", "ignore_warnings": "on", "lookup_mode": "national"})
         proj.refresh_from_db()
+        # مرحلهٔ انتشار فقط مشخصات را عوض می‌کند؛ شمارهٔ نامه فقط در طراح تنظیم می‌شود
         self.assertEqual((proj.title, proj.letter_number, proj.letter_serial, proj.letter_serial_increment), ("عنوان نو", "556575", "21", True))
         self.assertFalse(proj.ignore_warnings)           # فیلد مرحلهٔ دیگر دست نخورد
         self.assertEqual(proj.lookup_mode, "either")
@@ -1031,8 +1066,9 @@ class PortalTests(Base):
         self.assertEqual(len(page.context["items"]), 2)
         self.assertContains(page, "دورهٔ هوش مصنوعی")
         self.assertContains(page, "کارگاه امنیت / سایبری")
-        self.assertContains(page, "CERT-۱۴۰۵-۰۰۰۱")      # علی در پروژهٔ اول
-        self.assertContains(page, "CERT-۱۴۰۵-۰۰۰۴")      # و در پروژهٔ دوم (شمارنده ادامه می‌یابد)
+        self.assertNotContains(page, "CERT-")             # شمارهٔ گواهی (دیتابیس) به فرد نشان داده نمی‌شود
+        self.assertNotContains(page, "۰۰۰۴")
+        self.assertEqual(a.certificates.first().serial, "CERT-1405-0001")      # ولی خودکار و یکتا ساخته و ذخیره شده است
         self.assertContains(page, reverse("certificates:my_zip", args=["pdf"]))
         self.assertNotContains(page, "0499370899")
         self.assertEqual(a.access_logs.filter(kind="receipt_ok").count(), 1)
@@ -1090,17 +1126,22 @@ class PortalTests(Base):
         disp = pdf["Content-Disposition"]
         self.assertIn("attachment", disp)
         from urllib.parse import quote
-        self.assertIn(quote("دورهٔ هوش مصنوعی.pdf"), disp)
+        self.assertIn(quote("دورهٔ هوش مصنوعی ـ علی رضایی ـ ۱۴۰۵.pdf"), disp)      # «عنوان دوره ـ نام فرد ـ سال»
         png = self.client.get(reverse("certificates:my_download", args=[cert.verify_id, "png"]))
         self.assertTrue(b"".join(png.streaming_content).startswith(b"\x89PNG"))
         self.assertEqual(self.client.get(reverse("certificates:my_thumb", args=[cert.verify_id]))["Content-Type"], "image/jpeg")
         self.assertEqual(self.client.get(reverse("certificates:my_image", args=[cert.verify_id]))["Content-Type"], "image/jpeg")
-        self.assertContains(self.client.get(reverse("certificates:my_detail", args=[cert.verify_id])), "دانلود PDF")
+        detail = self.client.get(reverse("certificates:my_detail", args=[cert.verify_id]))
+        self.assertContains(detail, "دانلود PDF")
+        self.assertContains(detail, "چاپ گواهی")
+        self.assertContains(detail, 'data-print-title="دورهٔ هوش مصنوعی ـ علی رضایی ـ ۱۴۰۵"')   # نام پیش‌فرض ذخیره/چاپ
+        self.assertNotContains(detail, "CERT-")
         z = self.client.get(reverse("certificates:my_zip", args=["pdf"]))
         self.assertEqual(z["Content-Type"], "application/zip")
         zf = zipfile.ZipFile(io.BytesIO(b"".join(z.streaming_content)))
         names = sorted(zf.namelist())
-        self.assertEqual(names, sorted(["دورهٔ هوش مصنوعی.pdf", "کارگاه امنیت سایبری.pdf"]))   # «/» از نام فایل حذف می‌شود
+        self.assertEqual(names, sorted(["دورهٔ هوش مصنوعی ـ علی رضایی ـ ۱۴۰۵.pdf",
+                                        "کارگاه امنیت سایبری ـ علی رضایی ـ ۱۴۰۵.pdf"]))   # «/» از نام فایل حذف می‌شود
         self.assertTrue(all(zf.read(n).startswith(b"%PDF") for n in names))
         self.assertEqual(self.client.get(reverse("certificates:my_zip", args=["exe"])).status_code, 404)
 
@@ -1129,8 +1170,10 @@ class PortalTests(Base):
     def test_unknown_code_generic_error_and_lockout(self):
         self._two_projects()
         url = reverse("certificates:my")
-        for _ in range(6):
+        for _ in range(3):
             self.assertContains(self.client.post(url, {"code": "9999999999"}), "پیدا نشد")
+        for _ in range(3):
+            self.assertContains(self.client.post(url, {"code": "9999999999", "captcha": "00000"}), "کد تصویر درست نبود")
         self.assertEqual(self.client.post(url, {"code": "0499370899"}).status_code, 429)
 
     def test_form_get_clears_previous_result_and_short_code_rejected(self):
@@ -1139,6 +1182,7 @@ class PortalTests(Base):
         self.assertEqual(self.client.get(reverse("certificates:my_list")).status_code, 200)
         self.client.get(reverse("certificates:my"))
         self.assertEqual(self.client.get(reverse("certificates:my_list")).status_code, 302)
+        self.age_form()
         self.assertContains(self.client.post(reverse("certificates:my"), {"code": "12"}), "پیدا نشد")
 
     def test_result_expires(self):
@@ -1525,19 +1569,42 @@ class AutoNumberTests(Base):
                          [(r.serial, r.letter) for r in rows])
 
     # --- فرم و صفحه ---
-    def test_publish_step_has_no_prefix_or_start_and_validates_serial(self):
+    def test_publish_step_does_not_ask_for_letter_number(self):
         pk = self.start()
         r = self.client.get(reverse("certs:step", args=[pk, "publish"]), follow=True)
         self.assertEqual(r.status_code, 200)
         body = r.content.decode()
         self.assertNotIn('name="serial_prefix"', body)
         self.assertNotIn('name="serial_start"', body)
-        self.assertIn('name="letter_serial"', body)
-        self.assertIn('name="letter_serial_increment"', body)
-        r = self.client.post(reverse("certs:project_settings", args=[pk]), {"step": "publish", "title": "t", "issue_date": "2026-12-01",
-                                                                           "letter_mode": "fixed", "letter_number": "1", "letter_serial": "ab"})
+        for f in ("letter_mode", "letter_number", "letter_serial", "letter_serial_increment"):
+            self.assertNotIn(f'name="{f}"', body)                    # شمارهٔ نامه در مرحلهٔ انتشار دوباره پرسیده نمی‌شود
+        self.client.post(reverse("certs:project_settings", args=[pk]), {"step": "publish", "title": "t", "issue_date": "2026-12-01",
+                                                                       "letter_mode": "fixed", "letter_number": "1", "letter_serial": "12"})
         proj = CertProject.objects.get(pk=pk)
-        self.assertEqual(proj.letter_serial, "")                     # سریال غیرعددی ذخیره نشد
+        self.assertEqual((proj.letter_number, proj.letter_serial), ("", ""))   # فیلدهای ارسالی نادیده گرفته می‌شوند
+
+    def test_missing_letter_number_blocks_only_when_template_prints_it(self):
+        pk = self.start()
+        job = self.ready(pk)
+        self.assertFalse(job.uses_letter)                              # قالب آزمایشی متغیر شماره نامه ندارد
+        self.assertFalse([b for b in job.blockers() if "شمارهٔ نامه" in b])
+        tpl = job.template
+        tpl.design = tpl.design + [design.default_text_element(id="ln", text="{شماره نامه}", paras=design.paras_from_text("{شماره نامه}"))]
+        tpl.save()
+        job = services.Job.load(pk, self.author)
+        self.assertTrue(job.uses_letter and not job.letter_configured)
+        self.assertTrue([b for b in job.blockers() if "شمارهٔ نامه" in b])
+        page = self.client.get(reverse("certs:step", args=[pk, "publish"]), follow=True).content.decode()
+        self.assertIn("تنظیم در طراح", page)
+        CertProject.objects.filter(pk=pk).update(letter_mode="fixed", letter_number="556575", letter_serial="21",
+                                                 letter_serial_increment=True)       # کشوی «شماره» در طراح پر شد
+        job = services.Job.load(pk, self.author)
+        self.assertTrue(job.letter_configured)
+        self.assertFalse([b for b in job.blockers() if "شمارهٔ نامه" in b])
+        page = self.client.get(reverse("certs:step", args=[pk, "publish"]), follow=True).content.decode()
+        self.assertIn("556575/21", page)
+        self.assertIn("تغییر در طراح", page)
+        self.assertNotIn('name="letter_number"', page)
 
     def test_designer_saves_serial_and_increment_and_preview_uses_them(self):
         self.client.force_login(self.author)
@@ -1555,3 +1622,439 @@ class AutoNumberTests(Base):
         data["letter"] = {"mode": "fixed", "value": "556575", "serial": "21", "increment": True}
         r = self.client.post(reverse("certs:template_preview", args=[self.tpl.pk]), json.dumps(data), content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content[:200])
+
+
+# ───────────────────────── کپچای فقط‌وقتی‌لازم ─────────────────────────
+class CaptchaTests(Base):
+    start = FlowTests.start
+    ready = FlowTests.ready
+    _project = PortalTests._project
+    _two_projects = PortalTests._two_projects
+
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.signer = self.make_signer()
+        self.tpl = self.make_template(user=self.author, signer=self.signer)
+        self.url = reverse("certificates:my")
+
+    def _fail(self, n):
+        for _ in range(n):
+            self.client.post(self.url, {"code": "9999999999"})
+
+    def _code(self):
+        """تصویر را می‌گیرد (کد در نشست ساخته می‌شود) و کد درست را برمی‌گرداند."""
+        r = self.client.get(reverse("certificates:captcha"))
+        self.assertEqual(r.status_code, 200)
+        return self.client.session["cert_cap"]["code"]
+
+    def test_normal_user_never_sees_captcha(self):
+        self._two_projects()
+        page = self.client.get(self.url)
+        self.assertNotContains(page, "data-captcha-img")
+        self.assertContains(page, 'name="website"')                  # تلهٔ نامرئی همیشه هست
+        self.age_form()
+        r = self.client.post(self.url, {"code": "0499370899"})
+        self.assertRedirects(r, reverse("certificates:my_list"), fetch_redirect_response=False)
+
+    def test_three_failures_then_captcha_is_required_and_single_use(self):
+        self._two_projects()
+        self._fail(3)
+        page = self.client.get(self.url)
+        self.assertContains(page, "data-captcha-img")
+        self.age_form()
+        r = self.client.post(self.url, {"code": "0499370899"})       # کد ملی درست، بدون کپچا
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "کد داخل تصویر را وارد کنید")
+        code = self._code()
+        r = self.client.post(self.url, {"code": "0499370899", "captcha": code})
+        self.assertRedirects(r, reverse("certificates:my_list"), fetch_redirect_response=False)
+        # همان کد دوباره قابل‌استفاده نیست
+        self.client.get(self.url)
+        r = self.client.post(self.url, {"code": "0499370899", "captcha": code})
+        self.assertContains(r, "کد تصویر درست نبود")
+
+    def test_persian_digits_accepted_and_expired_code_rejected(self):
+        self._two_projects()
+        self._fail(3)
+        self.age_form()
+        s = self.client.session
+        s["cert_cap"] = {"code": "23456", "t": int(time.time())}
+        s.save()
+        r = self.client.post(self.url, {"code": "0499370899", "captcha": "۲۳۴۵۶"})
+        self.assertEqual(r.status_code, 302)
+        self.client.get(self.url)
+        s = self.client.session
+        s["cert_cap"] = {"code": "23456", "t": int(time.time()) - 6 * 60}
+        s.save()
+        self.assertContains(self.client.post(self.url, {"code": "0499370899", "captcha": "23456"}), "کد تصویر درست نبود")
+
+    def test_honeypot_filled_forces_captcha_even_with_valid_code(self):
+        self._two_projects()
+        self.age_form()
+        r = self.client.post(self.url, {"code": "0499370899", "website": "http://spam.example"})
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "data-captcha-img")
+        self.assertNotIn("cert_my", self.client.session)
+
+    def test_instant_submit_forces_captcha_then_solving_it_works(self):
+        self._two_projects()
+        self.client.get(self.url)                                    # فرم همین حالا باز شد
+        r = self.client.post(self.url, {"code": "0499370899"})       # و بلافاصله ارسال شد
+        self.assertContains(r, "data-captcha-img")
+        self.assertNotIn("cert_my", self.client.session)
+        code = self._code()
+        r = self.client.post(self.url, {"code": "0499370899", "captcha": code})
+        self.assertEqual(r.status_code, 302)
+
+    def test_many_requests_from_one_ip_trigger_captcha(self):
+        self._two_projects()
+        from apps.core.ratelimit import client_ip, hit
+        class R:                                         # فقط برای گرفتن آی‌پی تست‌کلاینت
+            META = {"REMOTE_ADDR": "127.0.0.1"}
+        for _ in range(10):
+            hit("certmy", client_ip(R), 20, 600)
+        self.assertContains(self.client.get(self.url), "data-captcha-img")
+
+    def test_captcha_image_is_png_and_never_cached(self):
+        r = self.client.get(reverse("certificates:captcha"))
+        self.assertEqual(r["Content-Type"], "image/png")
+        self.assertIn("no-store", r["Cache-Control"])
+        self.assertTrue(r.content.startswith(b"\x89PNG"))
+        self.assertEqual(len(self.client.session["cert_cap"]["code"]), 5)
+
+    def test_project_receipt_page_also_uses_captcha(self):
+        proj = self._project("دورهٔ آزمایشی")
+        self.client.logout()
+        url = reverse("certificates:receipt", args=[proj.public_slug])
+        for _ in range(3):
+            self.client.post(url, {"code": "9999999999"})
+        self.assertContains(self.client.get(url), "data-captcha-img")
+        self.age_form()
+        self.assertContains(self.client.post(url, {"code": "0499370899"}), "کد داخل تصویر را وارد کنید")
+        code = self._code()
+        self.assertEqual(self.client.post(url, {"code": "0499370899", "captcha": code}).status_code, 302)
+
+
+# ───────────────────────── فهرست عمومی گواهی‌های صادرشده ─────────────────────────
+class PublicListTests(Base):
+    start = FlowTests.start
+    ready = FlowTests.ready
+
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.signer = self.make_signer()
+        self.tpl = self.make_template(user=self.author, signer=self.signer)
+        self.appr = self.make_template(user=self.author, signer=self.signer)
+        self.appr.kind = "appreciation"
+        self.appr.save()
+        self.url = reverse("certificates:my")
+
+    def _make(self, title, tpl=None, **extra):
+        pk = self.start(tpl=tpl)
+        data = {"is_listed": "on", **extra}
+        self.ready(pk, title=title, **data)
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        proj = CertProject.objects.get(pk=pk)
+        self.assertEqual(proj.status, "active", services.Job.load(pk, self.author).blockers())
+        return proj
+
+    def test_lists_course_title_and_instructor_without_any_personal_data(self):
+        self._make("دورهٔ هوش مصنوعی", instructor_name="دکتر کریمی", issuer_name="آموزشگاه نور")
+        self.client.logout()
+        page = self.client.get(self.url)
+        self.assertContains(page, "دورهٔ هوش مصنوعی")
+        self.assertContains(page, "دکتر کریمی")
+        for secret in ("رضایی", "احمدی", "0499370899", "0067749828"):
+            self.assertNotContains(page, secret)
+        self.assertEqual(page.context["list_items"][0]["n"], 3)       # فقط تعداد گواهی‌های معتبر؛ نام یا کد هیچ‌کس نیست
+
+    def test_hidden_unlisted_inactive_and_private_appreciation(self):
+        self._make("دورهٔ نمایان")
+        self._make("دورهٔ پنهان", is_listed="")
+        self.assertEqual(CertProject.objects.filter(title="دورهٔ پنهان").first().is_listed, False)
+        self._make("تقدیرنامهٔ عمومی", tpl=self.appr, appreciation_type="public")
+        self._make("تقدیرنامهٔ اختصاصی", tpl=self.appr, appreciation_type="private")
+        closed = self._make("دورهٔ بسته‌شده")
+        self.client.post(reverse("certs:project_status", args=[closed.pk]), {"action": "deactivate"})
+        self.client.logout()
+        page = self.client.get(self.url)
+        titles = [i["p"].title for i in page.context["list_items"]]
+        self.assertCountEqual(titles, ["دورهٔ نمایان", "تقدیرنامهٔ عمومی"])
+
+    def test_list_keeps_requester_and_instructor_in_separate_columns(self):
+        self._make("دورهٔ ستون‌ها", instructor_name="دکتر کریمی", issuer_name="اداره آموزش", course_scope="provincial")
+        self.client.logout()
+        page = self.client.get(self.url)
+        it = page.context["list_items"][0]
+        self.assertEqual(it["requester"], "اداره آموزش")
+        self.assertEqual(it["instructor"], "دکتر کریمی")
+        self.assertEqual(it["scope_key"], "provincial")
+        self.assertContains(page, "<table")
+        self.assertContains(page, "صادرکننده / درخواست‌دهنده")
+        self.assertContains(page, "مجری / آموزش‌دهنده")
+
+    def test_server_side_search_by_title_instructor_and_issuer(self):
+        self._make("دورهٔ هوش مصنوعی", instructor_name="دکتر کریمی")
+        self._make("کارگاه امنیت", issuer_name="آموزشگاه ستاره")
+        self.client.logout()
+        for q, want in (("هوش", ["دورهٔ هوش مصنوعی"]), ("کریمی", ["دورهٔ هوش مصنوعی"]), ("ستاره", ["کارگاه امنیت"])):
+            titles = [i["p"].title for i in self.client.get(self.url, {"q": q}).context["list_items"]]
+            self.assertEqual(titles, want, q)
+        empty = self.client.get(self.url, {"q": "چیزی-که-نیست"})
+        self.assertEqual(empty.context["list_items"], [])
+        self.assertContains(empty, "پیدا نشد")
+
+    def test_list_does_not_break_the_lookup_form(self):
+        self._make("دورهٔ هوش مصنوعی")
+        self.client.logout()
+        page = self.client.get(self.url)
+        self.assertContains(page, 'class="cm-hero"')                  # کادر دریافت سر جایش است
+        self.age_form()
+        self.assertEqual(self.client.post(self.url, {"code": "0499370899"}).status_code, 302)
+
+
+# ───────────────────────── جزئیات دوره (آموزش‌دهنده، زمان اجرا، مقطع، نوع) ─────────────────────────
+class CourseDetailTests(Base):
+    start = FlowTests.start
+    ready = FlowTests.ready
+
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.signer = self.make_signer()
+        self.tpl = self.make_template(user=self.author, signer=self.signer)
+
+    def _save_publish(self, pk, **data):
+        return self.client.post(reverse("certs:project_settings", args=[pk]), {"step": "publish", **data})
+
+    def test_publish_step_saves_all_detail_fields(self):
+        pk = self.start()
+        self._save_publish(pk, instructor_name="  دکتر   رضایی ", issuer_kind="instructor", executed_from="2026-11-01",
+                           executed_to="2026-11-05", edu_level="primary", course_scope="provincial", is_listed="on")
+        p = CertProject.objects.get(pk=pk)
+        self.assertEqual(p.instructor_name, "دکتر رضایی")
+        self.assertEqual(p.issuer_kind, "instructor")
+        self.assertEqual((str(p.executed_from), str(p.executed_to)), ("2026-11-01", "2026-11-05"))
+        self.assertEqual((p.edu_level, p.course_scope), ("primary", "provincial"))
+
+    def test_instructor_is_optional_and_end_before_start_rejected(self):
+        pk = self.start()
+        self._save_publish(pk, instructor_name="", is_listed="on")
+        self.assertEqual(CertProject.objects.get(pk=pk).instructor_name, "")
+        self._save_publish(pk, executed_from="2026-11-05", executed_to="2026-11-01", is_listed="on")
+        p = CertProject.objects.get(pk=pk)
+        self.assertIsNone(p.executed_from)                           # ذخیره نشد
+
+    def test_issue_date_is_automatic_unless_set_by_hand(self):
+        from django.utils import timezone
+
+        pk = self.start()
+        self.assertIsNone(CertProject.objects.get(pk=pk).issue_date)   # هنگام ساخت ثابت نمی‌شود
+        self.ready(pk, issue_date="")
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        p = CertProject.objects.get(pk=pk)
+        self.assertEqual(p.status, "active")
+        self.assertEqual(p.issue_date, timezone.localdate())
+        pk2 = self.start()
+        self.ready(pk2, issue_date="2026-12-01")
+        self.client.post(reverse("certs:project_activate", args=[pk2]))
+        self.assertEqual(str(CertProject.objects.get(pk=pk2).issue_date), "2026-12-01")
+
+    def test_new_variables_are_builtin_and_filled_from_project(self):
+        els = [{"type": "text", "paras": [{"r": [{"t": "{آموزش‌دهنده} {تاریخ اجرا} {مقطع آموزشی} {نوع دوره}"}]}]}]
+        self.assertEqual(design.external_variables([{"type": "text", "text": "{آموزش‌دهنده} {تاریخ اجرا} {نام}"}]), ["نام"])
+        pk = self.start()
+        self._save_publish(pk, instructor_name="دکتر رضایی", executed_from="2026-11-01", executed_to="2026-11-05",
+                           edu_level="upper_secondary", course_scope="national", is_listed="on")
+        job = services.Job.load(pk, self.author)
+        vals = services.row_builtin_values(job, None)
+        self.assertEqual(vals["آموزش‌دهنده"], "دکتر رضایی")
+        self.assertEqual(vals["تاریخ اجرا"], "1405/08/10 تا 1405/08/14")
+        self.assertEqual((vals["مقطع آموزشی"], vals["نوع دوره"]), ("متوسطه دوم", "کشوری"))
+        self.assertIn("آموزش‌دهنده", design.BUILTIN_VARIABLES)
+        del els
+
+    def test_same_day_course_shows_single_date_and_blank_when_unset(self):
+        pk = self.start()
+        self._save_publish(pk, executed_from="2026-11-01", is_listed="on")
+        self.assertEqual(services.exec_range_str(CertProject.objects.get(pk=pk)), "1405/08/10")
+        pk2 = self.start()
+        self.assertEqual(services.exec_range_str(CertProject.objects.get(pk=pk2)), "")
+
+    def test_certificate_and_appreciation_get_different_fields(self):
+        from .dashboard_views import detail_field_names
+
+        pk = self.start()
+        cert = CertProject.objects.get(pk=pk)
+        names = detail_field_names(cert)
+        self.assertIn("instructor_name", names)
+        self.assertIn("course_scope", names)
+        self.assertNotIn("appreciation_type", names)
+        appr = self.make_template(user=self.author, signer=self.signer)
+        appr.kind = "appreciation"
+        appr.save()
+        pk2 = self.start(tpl=appr)
+        names2 = detail_field_names(CertProject.objects.get(pk=pk2))
+        self.assertIn("appreciation_type", names2)
+        self.assertNotIn("instructor_name", names2)
+        self.assertNotIn("course_scope", names2)
+
+    def test_publish_page_renders_the_new_fields(self):
+        pk = self.start()
+        page = self.client.get(reverse("certs:step", args=[pk, "publish"]))
+        self.assertEqual(page.status_code, 200)
+        for name in ("instructor_name", "executed_from", "executed_to", "edu_level", "course_scope", "issuer_kind"):
+            self.assertContains(page, f'name="{name}"')
+
+    def test_active_project_details_stay_editable(self):
+        pk = self.start()
+        self.ready(pk)
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        self.client.post(reverse("certs:project_settings", args=[pk]), {
+            "step": "manage", "instructor_name": "مدرس جدید", "edu_level": "vocational", "is_listed": "on"})
+        p = CertProject.objects.get(pk=pk)
+        self.assertEqual((p.instructor_name, p.edu_level), ("مدرس جدید", "vocational"))
+
+
+# ───────────────────────── کپی قالب با انتخاب موارد + مودال «قالب آماده» ─────────────────────────
+class CopyAndReadyModalTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.signer = self.make_signer(user=self.author)
+        self.stamp = self.make_stamp(user=self.author)
+        self.tpl = self.make_template(user=self.author, signer=self.signer, stamp=self.stamp)
+        self.client.force_login(self.author)
+
+    def copy(self, **opts):
+        data = {"opts": "1", **opts}
+        r = self.client.post(reverse("certs:template_duplicate", args=[self.tpl.pk]), data)
+        self.assertEqual(r.status_code, 302)
+        return CertTemplate.objects.exclude(pk=self.tpl.pk).get()
+
+    def ids(self, t):
+        return {e["id"] for e in t.design}
+
+    def test_copy_everything_ticked_keeps_all_but_excel_variable_text(self):
+        c = self.copy(keep_bg="1", keep_sign="1", keep_qr="1", keep_text="1")
+        self.assertEqual(self.ids(c), {"t3", "q1", "s1", "m1"})      # t1/t2 متغیر اکسل دارند
+        self.assertEqual(c.variables, [])
+        self.assertTrue(c.title.endswith("(کپی)"))
+        self.assertFalse(c.is_ready)
+
+    def test_copy_without_options_form_copies_everything(self):
+        r = self.client.post(reverse("certs:template_duplicate", args=[self.tpl.pk]))
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.ids(CertTemplate.objects.exclude(pk=self.tpl.pk).get()), self.ids(self.tpl))
+
+    def test_copy_each_unticked_option_is_left_out(self):
+        c = self.copy(keep_bg="1", keep_sign="1", keep_qr="1")                     # بدون متن ثابت
+        self.assertEqual(self.ids(c), {"q1", "s1", "m1"})
+        c.delete()
+        c = self.copy(keep_bg="1", keep_qr="1", keep_text="1")                    # بدون امضا و مهر
+        self.assertEqual(self.ids(c), {"t3", "q1"})
+        c.delete()
+        c = self.copy(keep_bg="1", keep_sign="1", keep_text="1")                  # بدون QR
+        self.assertEqual(self.ids(c), {"t3", "s1", "m1"})
+
+    def test_copy_without_background_makes_blank_same_size(self):
+        c = self.copy(keep_sign="1")
+        self.assertNotEqual(c.background.name, self.tpl.background.name)
+        self.assertEqual((c.width_px, c.height_px), (self.tpl.width_px, self.tpl.height_px))
+        with c.background.open("rb") as fh:
+            im = Image.open(fh)
+            im.load()
+        self.assertEqual(im.size, (self.tpl.width_px, self.tpl.height_px))
+        self.assertEqual(im.convert("RGB").getpixel((5, 5)), (255, 255, 255))
+
+    def test_copy_from_project_attaches_to_project_and_opens_designer_with_it(self):
+        job = services.Job.create(self.author, self.tpl, "پروژه", ["نام", "کد ملی"], [["علی", "0499370899"]])
+        r = self.client.post(reverse("certs:template_duplicate", args=[self.tpl.pk]),
+                             {"opts": "1", "keep_bg": "1", "keep_text": "1", "project": job.pk})
+        copy = CertTemplate.objects.exclude(pk=self.tpl.pk).get()
+        self.assertEqual(r["Location"], reverse("certs:template_design", args=[copy.pk]) + f"?project={job.pk}")
+        job.project.refresh_from_db()
+        self.assertEqual(job.project.template_id, copy.pk)
+
+    def test_copy_still_needs_access_to_that_template(self):
+        self.client.force_login(self.author2)
+        self.allow(self.author2)
+        self.assertEqual(self.client.post(reverse("certs:template_duplicate", args=[self.tpl.pk]), {"opts": "1"}).status_code, 404)
+
+    def test_template_step_shows_copy_icon_and_modal(self):
+        job = services.Job.create(self.author, self.tpl, "پروژه", ["نام", "کد ملی"], [["علی", "0499370899"]])
+        r = self.client.get(reverse("certs:step", args=[job.pk, "template"]))
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, f'data-copy="{reverse("certs:template_duplicate", args=[self.tpl.pk])}"')
+        for label in ("تصویر زمینه", "امضا", "کیوآرکد", "متن ثابت", "متغیرها نمایش داده نمی‌شوند"):
+            self.assertContains(r, label)
+        self.assertContains(r, "انتخاب‌شده")
+
+    def test_template_list_copy_opens_the_same_modal(self):
+        r = self.client.get(reverse("certs:templates"))
+        self.assertContains(r, "data-copy=")
+        self.assertContains(r, 'id="cpm"')
+
+    def test_designer_has_ready_modal_and_flag(self):
+        r = self.client.get(reverse("certs:template_design", args=[self.tpl.pk]))
+        self.assertContains(r, 'id="rdm"')
+        self.assertContains(r, "قالب‌های آماده")
+        self.assertFalse(r.context["initial"]["is_ready"])
+
+    def test_ready_from_project_returns_to_template_step_and_is_not_duplicated(self):
+        job = services.Job.create(self.author, self.tpl, "پروژه", ["نام", "کد ملی"], [["علی", "0499370899"]])
+        r = self.client.post(reverse("certs:template_ready", args=[self.tpl.pk]), {"project": job.pk})
+        self.assertEqual(r["Location"], reverse("certs:step", args=[job.pk, "template"]))
+        ready = CertTemplate.objects.get(is_ready=True)
+        self.assertEqual(self.ids(ready), {"t3", "q1", "s1", "m1"})
+        # روی خودِ قالب آماده دوباره نمی‌سازد
+        self.client.post(reverse("certs:template_ready", args=[ready.pk]))
+        self.assertEqual(CertTemplate.objects.filter(is_ready=True).count(), 1)
+        self.assertTrue(self.client.get(reverse("certs:template_design", args=[ready.pk])).context["initial"]["is_ready"])
+
+
+# ───────────────────────── نام فایل دانلود/چاپ و طراح راست‌چین ─────────────────────────
+class FileNameAndEditorTests(Base):
+    start = FlowTests.start
+    ready = FlowTests.ready
+    _project = PortalTests._project
+    _two_projects = PortalTests._two_projects
+
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.signer = self.make_signer()
+        self.tpl = self.make_template(user=self.author, signer=self.signer)
+
+    def test_file_name_is_course_person_year_with_tatweel(self):
+        a, _ = self._two_projects()
+        cert = a.certificates.select_related("project", "participant").first()
+        base = services.cert_file_base(cert)
+        self.assertEqual(base, "دورهٔ هوش مصنوعی ـ علی رضایی ـ ۱۴۰۵")
+        self.assertEqual(services.portal_filename(cert, "pdf"), base + ".pdf")
+        used = set()
+        self.assertEqual(services.portal_filename(cert, "png", used), base + ".png")
+        self.assertEqual(services.portal_filename(cert, "png", used), base + " (۲).png")      # هم‌نام در یک ZIP
+
+    def test_file_name_drops_unsafe_characters_and_empty_parts(self):
+        a, _ = self._two_projects()
+        cert = a.certificates.select_related("project", "participant").first()
+        cert.project.title = 'دوره: «ا/ب» ؟*'
+        cert.participant.name = ""
+        name = services.portal_filename(cert, "pdf")
+        self.assertTrue(name.endswith(" ـ ۱۴۰۵.pdf"))
+        for bad in '/\\:*?"<>|':
+            self.assertNotIn(bad, name)
+        self.assertEqual(name.count("ـ"), 1)                 # نام فرد خالی است؛ فقط «عنوان ـ سال»
+
+    def test_designer_text_box_defaults_to_right_but_allows_other_alignments(self):
+        base = os.path.join(os.path.dirname(__file__), "..", "..", "static")
+        css = open(os.path.join(base, "css", "certificates.css"), encoding="utf-8").read()
+        js = open(os.path.join(base, "js", "cert-designer.js"), encoding="utf-8").read()
+        self.assertIn(".cd-rte>div,.cd-rte>p{text-align:right}", css)               # پیش‌فرض راست‌چین
+        self.assertNotIn("text-align:right!important", css)                          # اجبار برداشته شده تا ترازهای دیگر دیده شوند
+        for cmd in ("justifyRight", "justifyCenter", "justifyLeft", "justifyFull"):   # هر چهار تراز در نوار ابزار
+            self.assertIn(cmd, js)
+        self.assertIn("setDir('ltr')", js)

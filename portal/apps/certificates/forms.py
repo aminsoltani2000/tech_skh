@@ -5,7 +5,8 @@ from django.contrib.auth import get_user_model
 from apps.core.widgets import JalaliDateInput
 
 from . import excel, images
-from .models import CertTemplate, LetterMode, LookupMode, Signer, Stamp
+from .models import (AppreciationType, CertTemplate, CourseScope, EduLevel, IssuerKind, LetterMode, LookupMode, Signer,
+                     Stamp)
 from .services import LETTER_SERIAL_MAX_DIGITS, clean_letter_serial
 
 
@@ -154,6 +155,8 @@ class JobCreateForm(forms.Form):
         self.fields["template"].queryset = templates if templates is not None else CertTemplate.objects.none()
         self.fields["template"].label_from_instance = lambda t: f"{t.title} ({t.get_kind_display()})"
         self.parsed = None
+        self.fields["title"].widget.attrs.setdefault("placeholder", "مثلاً دورهٔ آموزشی هوش مصنوعی")
+        self.fields["description"].widget.attrs.setdefault("placeholder", "توضیح کوتاه (اختیاری)")
 
     def clean(self):
         data = super().clean()
@@ -180,7 +183,20 @@ class JobSettingsForm(forms.Form):
     description = forms.CharField(label="توضیحات", max_length=2000, required=False, widget=forms.Textarea(attrs={"rows": 2}))
     issuer_name = forms.CharField(label="نام صادرکننده", max_length=160, required=False,
                                   help_text="در صفحهٔ استعلام QR نمایش داده می‌شود؛ مثلاً «اداره‌کل آموزش‌وپرورش خراسان جنوبی».")
-    issue_date = forms.DateField(label="تاریخ صدور", widget=JalaliDateInput())
+    issuer_kind = forms.ChoiceField(label="صادرکننده", choices=IssuerKind.choices, initial=IssuerKind.INSTITUTE, required=False,
+                                    help_text="دوره را یک مدرس برگزار کرده یا یک آموزشگاه/موسسه/اداره؟ نام آن را در «نام صادرکننده» بنویسید.")
+    instructor_name = forms.CharField(label="آموزش‌دهنده", max_length=160, required=False,
+                                      help_text="اختیاری؛ اگر دوره مدرس مشخصی ندارد خالی بگذارید.")
+    executed_from = forms.DateField(label="شروع اجرای دوره", required=False, widget=JalaliDateInput())
+    executed_to = forms.DateField(label="پایان اجرای دوره", required=False, widget=JalaliDateInput(),
+                                  help_text="اگر دوره یک‌روزه بوده خالی بگذارید.")
+    edu_level = forms.ChoiceField(label="مقطع آموزشی", choices=[("", "— مشخص نشده —")] + list(EduLevel.choices), required=False)
+    course_scope = forms.ChoiceField(label="نوع دوره", choices=[("", "— مشخص نشده —")] + list(CourseScope.choices), required=False)
+    appreciation_type = forms.ChoiceField(label="نوع تقدیرنامه", choices=[("", "— مشخص نشده —")] + list(AppreciationType.choices),
+                                          required=False, help_text="تقدیرنامهٔ «اختصاصی» در فهرست عمومی گواهی‌ها نمایش داده نمی‌شود.")
+    is_listed = forms.BooleanField(label="در فهرست عمومی گواهی‌های صادرشده نمایش داده شود", required=False, initial=True)
+    issue_date = forms.DateField(label="تاریخ صدور (خودکار)", required=False, widget=JalaliDateInput(),
+                                 help_text="خالی بگذارید تا سامانه در لحظهٔ فعال‌سازی، تاریخ همان روز را خودکار ثبت کند.")
     letter_mode = forms.ChoiceField(label="روش شمارهٔ نامه", choices=LetterMode.choices, required=False, initial=LetterMode.FIXED)
     letter_number = forms.CharField(
         label="شماره", max_length=60, required=False,
@@ -229,8 +245,17 @@ class JobSettingsForm(forms.Form):
             raise forms.ValidationError(f"سریال فقط عدد (حداکثر {LETTER_SERIAL_MAX_DIGITS} رقم) می‌تواند باشد.")
         return v
 
+    def clean_issuer_kind(self):
+        return self.cleaned_data.get("issuer_kind") or IssuerKind.INSTITUTE
+
+    def clean_instructor_name(self):
+        return " ".join(str(self.cleaned_data.get("instructor_name", "")).split())
+
     def clean(self):
         data = super().clean()
+        a, b = data.get("executed_from"), data.get("executed_to")
+        if a and b and b < a:
+            self.add_error("executed_to", "پایان اجرا نمی‌تواند قبل از شروع اجرا باشد.")
         if data.get("letter_mode") == LetterMode.COLUMN:
             col = data.get("letter_number", "")
             if not col or col not in self._columns:

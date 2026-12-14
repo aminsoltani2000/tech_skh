@@ -40,6 +40,10 @@ BUILTIN_VARIABLES = {
     "کد استعلام": "کد کوتاه برای استعلام صحت گواهی در سایت",
     "عنوان گواهی": "عنوان دسته (مثلاً «دورهٔ آموزشی هوش مصنوعی»)",
     "شماره نامه": "شمارهٔ نامهٔ ابلاغ/مجوز: «شماره» یا «شماره/سریال» (با افزایش خودکار سریال، یا از ستون اکسل)",
+    "آموزش‌دهنده": "نام مدرس/آموزش‌دهندهٔ دوره (از تنظیمات صدور؛ اگر ثبت نشده خالی چاپ می‌شود)",
+    "تاریخ اجرا": "زمان اجرای دوره (از تنظیمات صدور): یک تاریخ یا «شروع تا پایان»",
+    "مقطع آموزشی": "مقطع آموزشی دوره (از تنظیمات صدور)",
+    "نوع دوره": "نوع دوره: کشوری، استانی یا منطقه‌ای (از تنظیمات صدور)",
 }
 
 _ZW = dict.fromkeys(map(ord, "\u200c\u200d\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff"), " ")
@@ -284,5 +288,25 @@ def strip_excel_elements(elements) -> list:
     for el in elements or []:
         if el.get("type") == "text" and external_variables([el]):
             continue
+        out.append(dict(el))
+    return out
+
+
+def copy_design(elements, *, text=True, sign=True, qr=True) -> list:
+    """برای «کپی قالب»: فقط مواردی که کاربر تیک زده می‌ماند.
+    text → متن‌های ثابت (متنی که متغیر اکسل دارد هرگز کپی نمی‌شود؛ شماره و تاریخ آماده می‌مانند)
+    sign → امضا و مهر و نشان | qr → کد QR"""
+    out = []
+    for el in elements or []:
+        t = el.get("type")
+        if t == "text":
+            if not text or external_variables([el]):
+                continue
+        elif t in ("signature", "stamp"):
+            if not sign:
+                continue
+        elif t == "qr":
+            if not qr:
+                continue
         out.append(dict(el))
     return out

@@ -61,7 +61,7 @@
     <form method="post" action="{% url 'certs:project_settings' job.pk %}" class="panel" novalidate>{% csrf_token %}
       <input type="hidden" name="step" value="manage">
       <div class="panel__head"><h2>اطلاعات پروژه</h2></div>
-      <div class="two-col">{% for f in form %}{% if f.name == 'title' or f.name == 'description' or f.name == 'issuer_name' or f.name == 'lookup_mode' %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
+      <div class="two-col">{% for f in form %}{% if f.name == 'title' or f.name == 'description' or f.name == 'issuer_name' or f.name == 'lookup_mode' or f.name in detail_names %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
       <div class="form-actions"><button class="btn btn--ghost btn--sm" type="submit">ذخیره</button></div>
     </form>
   </div>

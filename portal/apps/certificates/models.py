@@ -122,6 +122,36 @@ class LetterMode(models.TextChoices):
     SERIAL = "serial", "همان شمارهٔ گواهی"
 
 
+class IssuerKind(models.TextChoices):
+    """صادرکنندهٔ دوره: یک مدرس یا یک آموزشگاه/موسسه/اداره (ممکن است دوره را فرد مشخصی برگزار نکرده باشد)."""
+
+    INSTITUTE = "institute", "آموزشگاه / موسسه / اداره"
+    INSTRUCTOR = "instructor", "مدرس"
+
+
+class CourseScope(models.TextChoices):
+    """نوع دوره (برای گواهی): همان نام‌گذاری سطح اجرای وبینارها."""
+
+    NATIONAL = "national", "کشوری"
+    PROVINCIAL = "provincial", "استانی"
+    DISTRICT = "district", "منطقه‌ای / شهرستانی"
+
+
+class EduLevel(models.TextChoices):
+    ALL = "all", "همهٔ مقاطع"
+    PRIMARY = "primary", "ابتدایی"
+    LOWER_SECONDARY = "lower_secondary", "متوسطه اول"
+    UPPER_SECONDARY = "upper_secondary", "متوسطه دوم"
+    VOCATIONAL = "vocational", "هنرستان"
+
+
+class AppreciationType(models.TextChoices):
+    """نوع تقدیرنامه: اختصاصی (برای فرد/افراد مشخص؛ در فهرست عمومی نمی‌آید) یا عمومی."""
+
+    PUBLIC = "public", "عمومی"
+    PRIVATE = "private", "اختصاصی"
+
+
 class CertProject(TimeStampedModel):
     """
     پروژهٔ صدور گواهی: عنوان + قالب + فهرست افراد (دائمی) + تنظیمات صدور.
@@ -151,6 +181,15 @@ class CertProject(TimeStampedModel):
         "سریال برای هر گواهی یکی زیاد شود", default=False,
         help_text="گواهی اول ۵۵۶۵۷۵/۲۱، دوم ۵۵۶۵۷۵/۲۲ و همین‌طور ادامه.")
     issuer_name = models.CharField("نام صادرکننده", max_length=160, blank=True)
+    issuer_kind = models.CharField("صادرکننده", max_length=10, choices=IssuerKind.choices, default=IssuerKind.INSTITUTE)
+    instructor_name = models.CharField("آموزش‌دهنده", max_length=160, blank=True,
+                                       help_text="اختیاری؛ اگر دوره مدرس مشخصی ندارد خالی بماند.")
+    executed_from = models.DateField("شروع اجرای دوره", null=True, blank=True)
+    executed_to = models.DateField("پایان اجرای دوره", null=True, blank=True)
+    edu_level = models.CharField("مقطع آموزشی", max_length=16, choices=EduLevel.choices, blank=True)
+    course_scope = models.CharField("نوع دوره", max_length=10, choices=CourseScope.choices, blank=True)
+    appreciation_type = models.CharField("نوع تقدیرنامه", max_length=8, choices=AppreciationType.choices, blank=True)
+    is_listed = models.BooleanField("نمایش در فهرست عمومی گواهی‌های صادرشده", default=True)
     national_col = models.CharField("ستون کد ملی", max_length=120, blank=True)
     personnel_col = models.CharField("ستون شمارهٔ پرسنلی", max_length=120, blank=True)
     lookup_mode = models.CharField("روش دریافت توسط فرد", max_length=10, choices=LookupMode.choices, default=LookupMode.EITHER)
@@ -174,6 +213,22 @@ class CertProject(TimeStampedModel):
     def is_locked(self) -> bool:
         """پس از فعال‌سازی، قالب و فایل افراد قفل است (تغییر = غیرفعال‌کردن یا کپی قالب)."""
         return self.status == ProjectStatus.ACTIVE
+
+    @property
+    def kind(self) -> str:
+        """گواهی یا تقدیرنامه؛ از قالب انتخاب‌شده خوانده می‌شود (قبل از انتخاب قالب: گواهی)."""
+        return self.template.kind if self.template_id else CertKind.CERTIFICATE
+
+    @property
+    def is_appreciation(self) -> bool:
+        return self.kind == CertKind.APPRECIATION
+
+    @property
+    def is_publicly_listed(self) -> bool:
+        """در فهرست عمومی می‌آید؟ فقط پروژهٔ فعال که مدیر نمایش را نبسته و تقدیرنامهٔ اختصاصی نیست."""
+        if self.status != ProjectStatus.ACTIVE or not self.is_listed:
+            return False
+        return not (self.is_appreciation and self.appreciation_type == AppreciationType.PRIVATE)
 
 
 class Participant(models.Model):

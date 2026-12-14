@@ -120,6 +120,8 @@ def _read_xlsx(raw: bytes, max_rows):
 
 
 def _read_csv(raw: bytes, max_rows):
+    if raw[:2] == b"PK":  # فایل zip/xlsx که پسوندش را csv کرده‌اند
+        raise ExcelError("این فایل در واقع اکسل (xlsx) است ولی پسوندش csv است؛ پسوند را به xlsx تغییر دهید.")
     for enc in ("utf-8-sig", "cp1256", "utf-16"):
         try:
             text = raw.decode(enc)
@@ -130,7 +132,10 @@ def _read_csv(raw: bytes, max_rows):
         raise ExcelError("کدگذاری فایل CSV شناخته نشد؛ آن را با UTF-8 ذخیره کنید.")
     sample = text[:4096]
     delim = max(",;\t", key=sample.count) if any(d in sample for d in ",;\t") else ","
-    header, data = _from_rows(csv.reader(io.StringIO(text), delimiter=delim), max_rows)
+    try:
+        header, data = _from_rows(csv.reader(io.StringIO(text), delimiter=delim), max_rows)
+    except csv.Error:
+        raise ExcelError("فایل CSV خراب است یا سلولی بسیار بزرگ دارد؛ فایل را با اکسل باز و دوباره ذخیره کنید.") from None
     return header, data, ""
 
 

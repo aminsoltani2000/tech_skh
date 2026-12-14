@@ -1,0 +1,53 @@
+{% load core_tags %}
+<section class="cl" id="issued" aria-labelledby="cl-title"><div class="wrap">
+  <div class="cl__head">
+    <h2 id="cl-title">گواهی‌ها و تقدیرنامه‌های صادرشده</h2>
+    <p class="muted">دوره‌ها و برنامه‌هایی که برای آن‌ها گواهی یا تقدیرنامه صادر شده است. نام و مشخصات افراد در این فهرست نمایش داده نمی‌شود.</p>
+  </div>
+  <form class="cl-search" method="get" action="{% url 'certificates:my' %}#issued" role="search">
+    <label class="sr-only" for="cl-q">جست‌وجو در دوره‌ها</label>
+    <input id="cl-q" type="search" name="q" value="{{ list_q }}" maxlength="80" placeholder="جست‌وجو بر اساس عنوان، صادرکننده یا مجری" autocomplete="off" data-cl-q>
+    <button class="btn btn--ghost" type="submit">جست‌وجو</button>
+  </form>
+
+  {% if list_items %}
+  <div class="cl-tablewrap">
+  <table class="cl-table" data-cl-list>
+    <caption class="sr-only">فهرست گواهی‌ها و تقدیرنامه‌های صادرشده</caption>
+    <thead>
+      <tr>
+        <th scope="col" class="cl-c-title">عنوان</th>
+        <th scope="col" class="cl-c-req">صادرکننده / درخواست‌دهنده</th>
+        <th scope="col" class="cl-c-ins">مجری / آموزش‌دهنده</th>
+        <th scope="col" class="cl-c-scope">نوع اجرا</th>
+        <th scope="col" class="cl-c-date">تاریخ</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for it in list_items %}
+      <tr class="cl-row" data-cl-text="{{ it.p.title }} {{ it.p.instructor_name }} {{ it.p.issuer_name }} {{ it.scope }} {{ it.level }}">
+        <td class="cl-c-title" data-label="عنوان">
+          <strong class="cl-title">{{ it.p.title }}</strong>
+          <span class="cl-sub"><span class="cl-chip cl-chip--{% if it.kind == 'تقدیرنامه' %}appr{% else %}cert{% endif %}">{{ it.kind }}</span>{{ it.n|fa_digits }} مورد{% if it.level %} · {{ it.level }}{% endif %}</span>
+        </td>
+        <td class="cl-c-req" data-label="صادرکننده / درخواست‌دهنده">{% if it.requester %}{{ it.requester }}{% else %}<span class="cl-none">—</span>{% endif %}</td>
+        <td class="cl-c-ins" data-label="مجری / آموزش‌دهنده">{% if it.instructor %}{{ it.instructor }}{% else %}<span class="cl-none">—</span>{% endif %}</td>
+        <td class="cl-c-scope" data-label="نوع اجرا">{% if it.scope %}<span class="cl-scope cl-scope--{{ it.scope_key }}">{{ it.scope }}</span>{% else %}<span class="cl-none">—</span>{% endif %}</td>
+        <td class="cl-c-date" data-label="تاریخ"><div>{% if it.issued %}<span class="ltr-num cl-date">{{ it.issued|fa_digits }}</span>{% else %}<span class="cl-none">—</span>{% endif %}{% if it.exec %}<span class="cl-sub">اجرا: <span class="ltr-num">{{ it.exec|fa_digits }}</span></span>{% endif %}</div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="cl-empty" data-cl-empty hidden>در این صفحه موردی پیدا نشد؛ برای جست‌وجو در همهٔ دوره‌ها دکمهٔ «جست‌وجو» را بزنید.</p>
+  {% if list_page.paginator.num_pages > 1 %}
+  <nav class="cl-pages" aria-label="صفحه‌بندی">
+    {% if list_page.has_previous %}<a class="btn btn--ghost btn--sm" href="?{% if list_q %}q={{ list_q|urlencode }}&amp;{% endif %}page={{ list_page.previous_page_number }}#issued">‹ قبلی</a>{% endif %}
+    <span class="muted">صفحهٔ {{ list_page.number|fa_digits }} از {{ list_page.paginator.num_pages|fa_digits }}</span>
+    {% if list_page.has_next %}<a class="btn btn--ghost btn--sm" href="?{% if list_q %}q={{ list_q|urlencode }}&amp;{% endif %}page={{ list_page.next_page_number }}#issued">بعدی ›</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% else %}
+  <p class="cl-empty">{% if list_q %}موردی با «{{ list_q }}» پیدا نشد.{% else %}هنوز گواهی یا تقدیرنامه‌ای در این فهرست ثبت نشده است.{% endif %}</p>
+  {% endif %}
+</div></section>

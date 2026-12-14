@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static core_tags %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/cert-public.css' %}?v=2">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/cert-public.css' %}?v=8">{% endblock %}
 {% block main %}
 <section class="page-head"><div class="wrap"><h1>{{ project.title }}</h1><p class="muted">{{ name }}</p></div></section>
 <section class="section"><div class="wrap">
@@ -8,22 +8,23 @@
   {% if cert.is_valid %}
     <div class="cm-meta">
       <span class="cm-chip cm-chip--ok"><svg class="ico" aria-hidden="true"><use href="#i-check"/></svg>گواهی معتبر</span>
-      <span class="cm-chip">شمارهٔ <span class="ltr">{{ cert.serial|fa_digits }}</span></span>
       {% if date %}<span class="cm-chip">{{ date|fa_digits }}</span>{% endif %}
     </div>
-    <div class="cm-board"><img src="{% url 'certificates:my_image' cert.verify_id %}" alt="گواهی {{ project.title }}"></div>
+    <div class="cm-board" data-print-title="{{ print_name }}"><img src="{% url 'certificates:my_image' cert.verify_id %}" alt="گواهی {{ project.title }}"></div>
     <div class="cm-detail__actions">
       <a class="btn cm-pill" href="{% url 'certificates:my_download' cert.verify_id 'pdf' %}"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>دانلود PDF</a>
       <a class="btn btn--ghost cm-pill" href="{% url 'certificates:my_download' cert.verify_id 'png' %}">دانلود تصویر PNG</a>
+      <button type="button" class="btn btn--ghost cm-pill" data-print>چاپ گواهی</button>
     </div>
     <p class="cm-back"><a href="{% url 'certificates:my_list' %}">‹ همهٔ گواهی‌های من</a></p>
   {% else %}
     <div class="cm-invalid">
       <p class="cm-invalid__badge">این گواهی باطل شده است</p>
-      <p class="muted">{{ project.title }} · شمارهٔ <span class="ltr">{{ cert.serial|fa_digits }}</span>. برای اطلاعات بیشتر با برگزارکننده تماس بگیرید.</p>
+      <p class="muted">{{ project.title }}. برای اطلاعات بیشتر با برگزارکننده تماس بگیرید.</p>
       <p><a class="btn btn--ghost cm-pill" href="{% url 'certificates:my_list' %}">‹ همهٔ گواهی‌های من</a></p>
     </div>
   {% endif %}
   </div>
 </div></section>
+<script src="{% static 'js/cert-print.js' %}?v=1" defer></script>
 {% endblock %}

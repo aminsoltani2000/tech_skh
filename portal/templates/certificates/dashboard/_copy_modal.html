@@ -1,0 +1,19 @@
+{# مودال «کپی قالب»: کاربر انتخاب می‌کند چه مواردی کپی شود. دکمه‌های کپی با data-copy (آدرس) و data-title باز می‌کنند. #}
+<div id="cpm" class="cpm" hidden role="dialog" aria-modal="true" aria-labelledby="cpm-title">
+  <form method="post" id="cpm-form" class="cpm__box">{% csrf_token %}
+    <input type="hidden" name="opts" value="1">
+    {% if job %}<input type="hidden" name="project" value="{{ job.pk }}">{% endif %}
+    <div class="cpm__head"><h3 id="cpm-title">کپی قالب</h3><button type="button" class="ibtn" data-cpm-close aria-label="بستن"><svg class="ico"><use href="#d-close"/></svg></button></div>
+    <p class="cpm__lead">چه مواردی از «<b id="cpm-name"></b>» در قالب جدید کپی شود؟</p>
+    <label class="cpm__opt"><input type="checkbox" name="keep_bg" value="1" checked>
+      <span><b>تصویر زمینه</b><small>اگر تیک نخورد، یک صفحهٔ سفید هم‌اندازه ساخته می‌شود.</small></span></label>
+    <label class="cpm__opt"><input type="checkbox" name="keep_sign" value="1" checked>
+      <span><b>امضا</b><small>همراه با مهر و نشان‌های روی قالب.</small></span></label>
+    <label class="cpm__opt"><input type="checkbox" name="keep_qr" value="1" checked>
+      <span><b>کیوآرکد</b><small>کد QR استعلام با همان جای‌گذاری.</small></span></label>
+    <label class="cpm__opt"><input type="checkbox" name="keep_text" value="1" checked>
+      <span><b>متن ثابت</b><small>متغیرها نمایش داده نمی‌شوند؛ متن‌هایی که متغیر اکسل دارند کپی نمی‌شوند.</small></span></label>
+    <div class="cpm__foot"><button class="btn" type="submit"><svg class="ico"><use href="#d-copy"/></svg>کپی قالب</button>
+      <button class="btn btn--ghost" type="button" data-cpm-close>انصراف</button></div>
+  </form>
+</div>

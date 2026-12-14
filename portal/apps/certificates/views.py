@@ -12,7 +12,8 @@ import re
 import time
 
 from django.core.cache import cache
-from django.db.models import Q
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
 from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
@@ -21,12 +22,41 @@ from django.views.decorators.http import require_http_methods
 
 from apps.core.ratelimit import client_ip, hit
 
-from . import excel, services
-from .models import AccessKind, Certificate, CertAccessLog, CertProject, CertStatus, Participant, ProjectStatus
+from . import captcha, excel, services
+from .models import (AccessKind, AppreciationType, Certificate, CertAccessLog, CertKind, CertProject, CertStatus, Participant,
+                     ProjectStatus)
 
 VERIFY_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,40}$")
 FAIL_LIMIT, FAIL_WINDOW = 6, 15 * 60          # پس از ۶ جست‌وجوی ناموفق در ۱۵ دقیقه، قفل موقت
 SESSION_TTL = 15 * 60                         # دسترسی به دانلود پس از یافتن گواهی: ۱۵ دقیقه
+
+
+CAPTCHA_MSG = "کد داخل تصویر را وارد کنید."
+CAPTCHA_WRONG = "کد تصویر درست نبود؛ کد جدید را وارد کنید."
+
+
+def _captcha_gate(request, ctx, fails, posts_scope):
+    """
+    کپچای فقط‌وقتی‌لازم. ctx["captcha"] را برای نمایش/عدم نمایش تصویر در قالب می‌گذارد.
+    خروجی: None = ادامه بده؛ "again" = فرم را دوباره نشان بده (تلاش ناموفق حساب نمی‌شود)؛
+    "wrong" = کد غلط بود (به شمارندهٔ ناموفق‌ها اضافه می‌شود).
+    """
+    suspicious = request.method == "POST" and captcha.looks_automated(request)
+    if suspicious:
+        captcha.flag(request)
+    need = captcha.required(request, fails, posts_scope)
+    ctx["captcha"] = need
+    if request.method != "POST" or not need:
+        return None
+    answer = request.POST.get("captcha", "")
+    if not answer.strip():
+        ctx["error"] = CAPTCHA_MSG
+        captcha.check(request, "")              # کد قبلی بسوزد
+        return "again"
+    if not captcha.check(request, answer):
+        ctx["error"] = CAPTCHA_WRONG
+        return "wrong"
+    return None
 
 
 def _noindex(response):
@@ -120,12 +150,19 @@ def receipt(request, slug):
            "mode": project.lookup_mode, "active": project.status == ProjectStatus.ACTIVE}
     if not ctx["active"]:
         return _noindex(render(request, "certificates/public/receipt.html", ctx))
+    fails = cache.get(_fail_key(slug, request), 0)
     if request.method == "POST":
         if not hit("certlookup", client_ip(request), 20, 600):
             return render(request, "429.html", status=429)
         if _locked(slug, request):
             ctx["error"] = "تعداد تلاش‌های ناموفق زیاد بوده است؛ ۱۵ دقیقه دیگر دوباره امتحان کنید."
             return _noindex(render(request, "certificates/public/receipt.html", ctx, status=429))
+    blocked = _captcha_gate(request, ctx, fails, "certlookup")
+    if blocked is not None:
+        if blocked == "wrong":
+            _count_fail(slug, request)
+        return _noindex(render(request, "certificates/public/receipt.html", ctx))
+    if request.method == "POST":
         cert = _find_certificate(project, request.POST.get("code", "")[:64])
         if cert is None:
             _count_fail(slug, request)
@@ -135,6 +172,7 @@ def receipt(request, slug):
         request.session["cert_dl"] = {"slug": slug, "cid": cert.pk, "t": int(time.time())}
         _log(project, AccessKind.RECEIPT_OK)
         return redirect("certificates:receipt_result", slug=slug)
+    captcha.mark_form_opened(request)
     return _noindex(render(request, "certificates/public/receipt.html", ctx))
 
 
@@ -156,6 +194,7 @@ def receipt_result(request, slug):
         return redirect("certificates:receipt", slug=slug)
     return _noindex(render(request, "certificates/public/receipt_result.html", {
         "cert": cert, "project": project, "name": cert.participant.name, "date": services.jalali_str(project.issue_date),
+        "print_name": services.cert_file_base(cert),
         "seo": {"title": "گواهی شما", "robots": "noindex,nofollow"}}))
 
 
@@ -201,7 +240,7 @@ def receipt_download(request, slug, fmt):
         return out
     data, ctype, project, cert = out
     _log(project, AccessKind.DOWNLOAD_PNG if fmt == "png" else AccessKind.DOWNLOAD_PDF)
-    resp = FileResponse(io.BytesIO(data), as_attachment=True, filename=f"certificate-{cert.serial}.{fmt}".replace("/", "-"),
+    resp = FileResponse(io.BytesIO(data), as_attachment=True, filename=services.portal_filename(cert, fmt),
                         content_type=ctype)
     return _noindex(resp)
 
@@ -252,17 +291,58 @@ def _my_item(cert):
             "date": services.jalali_str(cert.project.issue_date)}
 
 
+# ───────────────────────── فهرست عمومی گواهی‌های صادرشده (زیر فرم «گواهی‌های من») ─────────────────────────
+LIST_PAGE = 20
+LIST_Q_MAX = 80
+
+
+def _public_list_ctx(request):
+    """
+    فهرست دوره‌ها/پروژه‌های فعال با عنوان، آموزش‌دهنده/صادرکننده، زمان اجرا و صدور و تعداد گواهی.
+    فقط اطلاعات خود دوره؛ نام یا کد ملی هیچ فردی هرگز در این فهرست نیست.
+    جست‌وجو: ?q= (بدون نیاز به جاوااسکریپت)؛ صفحه‌بندی: ?page=
+    """
+    q = " ".join(request.GET.get("q", "").split())[:LIST_Q_MAX]
+    qs = (CertProject.objects.filter(status=ProjectStatus.ACTIVE, is_listed=True)
+          .exclude(template__kind=CertKind.APPRECIATION, appreciation_type=AppreciationType.PRIVATE)
+          .select_related("template")
+          .annotate(n_certs=Count("certificates", filter=Q(certificates__status=CertStatus.VALID)))
+          .filter(n_certs__gt=0))
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(instructor_name__icontains=q) | Q(issuer_name__icontains=q))
+    qs = qs.order_by("-issue_date", "-activated_at", "-pk")
+    page = Paginator(qs, LIST_PAGE).get_page(request.GET.get("page"))
+    items = [{
+        "p": p, "kind": "تقدیرنامه" if p.is_appreciation else "گواهی",
+        "requester": p.issuer_name,                       # صادرکننده / درخواست‌دهنده
+        "instructor": p.instructor_name,                  # مجری / آموزش‌دهنده
+        "exec": services.exec_range_str(p), "issued": services.jalali_str(p.issue_date), "n": p.n_certs,
+        "level": p.get_edu_level_display() if p.edu_level else "",
+        "scope": p.get_course_scope_display() if p.course_scope and not p.is_appreciation else "",
+        "scope_key": p.course_scope if p.course_scope and not p.is_appreciation else "",
+    } for p in page.object_list]
+    return {"list_items": items, "list_page": page, "list_q": q}
+
+
 @never_cache
 @require_http_methods(["GET", "POST"])
 def my(request):
     ctx = {"seo": {"title": "گواهی‌های من", "robots": "noindex,nofollow"},
            "allow_personnel": services.portal_allow_personnel()}
+    ctx.update(_public_list_ctx(request))
+    fails = cache.get(_my_fail_key(request), 0)
     if request.method == "POST":
         if not hit("certmy", client_ip(request), 20, 600):
             return render(request, "429.html", status=429)
         if _my_locked(request):
             ctx["error"] = "تعداد تلاش‌های ناموفق زیاد بوده است؛ ۱۵ دقیقه دیگر دوباره امتحان کنید."
             return _noindex(render(request, "certificates/public/my.html", ctx, status=429))
+    blocked = _captcha_gate(request, ctx, fails, "certmy")
+    if blocked is not None:
+        if blocked == "wrong":
+            _my_count_fail(request)
+        return _noindex(render(request, "certificates/public/my.html", ctx))
+    if request.method == "POST":
         certs = services.find_portal_certificates(request.POST.get("code", "")[:64])
         if not certs:
             _my_count_fail(request)
@@ -273,6 +353,7 @@ def my(request):
             _log(project, AccessKind.RECEIPT_OK)
         return redirect("certificates:my_list")
     request.session.pop(MY_KEY, None)                  # ورود دوباره به فرم = پاک‌شدن نتیجهٔ قبلی (رایانهٔ مشترک)
+    captcha.mark_form_opened(request)
     return _noindex(render(request, "certificates/public/my.html", ctx))
 
 
@@ -293,8 +374,9 @@ def my_detail(request, vid):
     cert = _my_find(request, vid)
     if cert is None:
         raise Http404
+    item = _my_item(cert)
     return _noindex(render(request, "certificates/public/my_detail.html", {
-        **_my_item(cert), "seo": {"title": "گواهی من", "robots": "noindex,nofollow"}}))
+        **item, "print_name": services.cert_file_base(cert), "seo": {"title": "گواهی من", "robots": "noindex,nofollow"}}))
 
 
 def _my_cert_or_404(request, vid):
@@ -333,7 +415,7 @@ def my_download(request, vid, fmt):
         return HttpResponse("ساخت گواهی با مشکل روبه‌رو شد؛ بعداً دوباره تلاش کنید.", status=500)
     _log(cert.project, AccessKind.DOWNLOAD_PNG if fmt == "png" else AccessKind.DOWNLOAD_PDF)
     return _noindex(FileResponse(io.BytesIO(data), as_attachment=True,
-                                 filename=services.portal_filename(cert.project, cert.serial, fmt), content_type=ctype))
+                                 filename=services.portal_filename(cert, fmt), content_type=ctype))
 
 
 @never_cache

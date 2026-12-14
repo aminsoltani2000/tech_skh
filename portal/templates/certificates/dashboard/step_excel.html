@@ -1,22 +1,31 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}پروژهٔ جدید گواهی{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><script src="{% static 'js/cert-ui.js' %}?v=2" defer></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=15"><script src="{% static 'js/cert-ui.js' %}?v=3" defer></script>{% endblock %}
 {% block content %}
-<div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ پروژهٔ جدید</p><h1>پروژهٔ جدید</h1>
-  <p class="muted">اول فهرست افراد را با اکسل بدهید؛ بعد داده‌ها بررسی می‌شوند، سپس قالب و امضا را برمی‌گزینید و در پایان منتشر می‌کنید.</p></div></div>
-{% include "certificates/dashboard/_stepper.html" %}
-<form method="post" enctype="multipart/form-data" class="panel wz-card nc-card" novalidate>{% csrf_token %}
-  <div class="panel__head"><h2>مرحلهٔ ۱ — اکسل افراد</h2></div>
-  {% if form.non_field_errors %}<div class="alert alert--error">{{ form.non_field_errors }}</div>{% endif %}
-  <div class="nc-grid">
+<div class="page-head page-head--tight"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ پروژهٔ جدید</p><h1>پروژهٔ جدید</h1></div></div>
+{% include "certificates/dashboard/_stepper.html" with compact=1 %}
+<form method="post" enctype="multipart/form-data" class="panel nc2" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div class="alert alert--error nc2__err">{{ form.non_field_errors }}</div>{% endif %}
   {% for f in form %}{% include "dashboard/_field.html" %}{% endfor %}
-  <div class="wz-hint"><b>پیش از بارگذاری:</b>
-    <ul><li>سطر اول فایل، نام ستون‌هاست (مثلاً نام، نام خانوادگی، کد ملی، شمارهٔ پرسنلی).</li>
-      <li>حداقل یکی از «کد ملی» یا «شمارهٔ پرسنلی» لازم است؛ هر فرد با همان گواهی خودش را می‌گیرد و باید یکتا باشد.</li>
-      <li>حداکثر {{ max_rows|fa_num }} ردیف.</li></ul></div>
-  </div>
-  <div class="form-actions"><button class="btn" type="submit"><svg class="ico"><use href="#d-upload"/></svg>خواندن فایل و رفتن به بررسی داده‌ها</button>
+
+  <aside class="nc2__guide" aria-label="راهنمای فایل اکسل">
+    <h2>راهنمای فایل اکسل</h2>
+    <div class="nc2__sheet" dir="rtl" aria-hidden="true">
+      <table>
+        <thead><tr><th>نام</th><th>نام خانوادگی</th><th class="is-key">کد ملی</th><th class="is-key">شمارهٔ پرسنلی</th></tr></thead>
+        <tbody><tr><td>علی</td><td>محمدی</td><td>۰۰۱۲۳۴۵۶۷۸</td><td>۱۲۳۴۵</td></tr>
+          <tr><td>سارا</td><td>رضایی</td><td>۰۰۹۸۷۶۵۴۳۲</td><td>۱۲۳۴۶</td></tr></tbody>
+      </table>
+    </div>
+    <ul>
+      <li>سطر اول، نام ستون‌هاست.</li>
+      <li>حداقل یکی از دو ستون <b>کد ملی</b> یا <b>شمارهٔ پرسنلی</b> لازم است و مقدارش برای هر فرد یکتا باشد.</li>
+      <li>فرمت xlsx یا csv · تا {{ max_rows|fa_num }} ردیف · حداکثر ۵ مگابایت.</li>
+    </ul>
+  </aside>
+
+  <div class="nc2__actions form-actions"><button class="btn" type="submit"><svg class="ico"><use href="#d-upload"/></svg>خواندن فایل و رفتن به بررسی داده‌ها</button>
     <a class="btn btn--ghost" href="{% url 'certs:home' %}">انصراف</a></div>
 </form>
 {% endblock %}

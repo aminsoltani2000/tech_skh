@@ -126,15 +126,19 @@
   function renderText(box, el) {
     while (box.firstChild) box.removeChild(box.firstChild);
     var H = stageH();
-    box.style.fontSize = (el.size * H) + 'px';
-    box.style.lineHeight = el.multiline || el.paras.length > 1 ? el.line_height : 1.2;
+    /* دقیقاً همان قواعد موتور رندر نهایی: چندخطی = تیک «چندخطی» یا بیش از یک بند؛ فاصلهٔ خط تک‌خطی ۱٫۰؛
+       بلوک متن وسط کادر قرار می‌گیرد (نه بالای کادر)؛ اگر جا نشد، اندازه تا ۴۰٪ کم می‌شود. */
+    var multi = !!el.multiline || el.paras.length > 1;
+    var base0 = Math.max(8, el.size * H);
+    box.style.lineHeight = multi ? el.line_height : 1;
     box.style.color = el.color;
     box.style.fontFamily = "'CF-" + el.font + "',Vazirmatn,Tahoma,sans-serif";
     box.style.fontWeight = el.bold ? '700' : '400';
     box.style.textAlign = el.align === 'justify' ? 'justify' : el.align;
-    box.style.whiteSpace = el.multiline ? 'normal' : 'nowrap';
+    box.style.whiteSpace = multi ? 'normal' : 'nowrap';
     el.paras.forEach(function (p) {
       var d = h('div', {});
+      d.style.flex = 'none';
       if (p.a) d.style.textAlign = p.a;
       if (p.d) d.style.direction = p.d;
       if (!p.r.length) d.appendChild(document.createElement('br'));
@@ -150,6 +154,22 @@
       });
       box.appendChild(d);
     });
+    function overflows() {
+      var w = 0, hh = 0, i, c;
+      for (i = 0; i < box.children.length; i++) {
+        c = box.children[i];
+        w = Math.max(w, c.scrollWidth);
+        hh += c.getBoundingClientRect().height;
+      }
+      return w > box.clientWidth + 1 || (multi && hh > box.clientHeight + 1);
+    }
+    var size = base0, min = Math.max(8, base0 * 0.4), guard = 60;
+    box.style.fontSize = size + 'px';
+    if (!box.clientWidth) return;                       // صحنه هنوز چیده نشده
+    while (guard-- > 0 && size > min && overflows()) {
+      size = Math.max(min, size - Math.max(1, size / 25));
+      box.style.fontSize = size + 'px';
+    }
   }
   function qrPlaceholder(color) {
     var ns = 'http://www.w3.org/2000/svg';
@@ -421,8 +441,24 @@
       if (!el.multiline) t = t.replace(/\s*\n\s*/g, ' ');
       exec('insertText', t);
     });
+    var SVGNS = 'http://www.w3.org/2000/svg';
+    function alignIcon(kind) {   // آیکون تراز: چهار خط با طول‌های متفاوت (فقط DOM API)
+      var svg = document.createElementNS(SVGNS, 'svg');
+      svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('width', '16'); svg.setAttribute('height', '16'); svg.setAttribute('aria-hidden', 'true');
+      var rows = {right: [[1, 15], [6, 15], [3, 15], [8, 15]], left: [[1, 15], [1, 10], [1, 13], [1, 8]],
+                  center: [[1, 15], [4, 12], [2.5, 13.5], [5, 11]], justify: [[1, 15], [1, 15], [1, 15], [1, 15]]}[kind];
+      rows.forEach(function (r, i) {
+        var l = document.createElementNS(SVGNS, 'line');
+        l.setAttribute('x1', r[0]); l.setAttribute('x2', r[1]); l.setAttribute('y1', 2.5 + i * 3.7); l.setAttribute('y2', 2.5 + i * 3.7);
+        l.setAttribute('stroke', 'currentColor'); l.setAttribute('stroke-width', '1.6'); l.setAttribute('stroke-linecap', 'round');
+        svg.appendChild(l);
+      });
+      return svg;
+    }
+    var alignBtns = {}, dirBtns = {};
     function btn(label, title, fn, cls) {
-      var b = h('button', {type: 'button', class: 'cd-tb ' + (cls || ''), title: title, 'aria-label': title, text: label});
+      var b = h('button', {type: 'button', class: 'cd-tb ' + (cls || ''), title: title, 'aria-label': title});
+      if (typeof label === 'string') b.textContent = label; else b.appendChild(label);
       b.addEventListener('mousedown', function (e) { e.preventDefault(); });   // انتخاب متن از دست نرود
       b.addEventListener('click', function () { rte.focus(); fn(); sync(); });
       return b;
@@ -471,14 +507,35 @@
     var tb = h('div', {class: 'cd-toolbar', role: 'toolbar'}, [
       btn('B', 'بولد', function () { exec('bold'); }, 'cd-tb--b'), btn('I', 'ایتالیک (کج)', function () { exec('italic'); }, 'cd-tb--i'),
       btn('U', 'زیرخط', function () { exec('underline'); }, 'cd-tb--u'), btn('S', 'خط‌خورده', function () { exec('strikeThrough'); }, 'cd-tb--s'),
-      btn('⇥', 'راست‌چین', function () { exec('justifyRight'); }), btn('≡', 'وسط‌چین', function () { exec('justifyCenter'); }),
-      btn('⇤', 'چپ‌چین', function () { exec('justifyLeft'); }), btn('☰', 'دوطرفه', function () { exec('justifyFull'); }),
-      btn('RTL', 'جهت بند: راست‌به‌چپ (فارسی)', function () { setDir('rtl'); }, 'cd-tb--dir'),
-      btn('LTR', 'جهت بند: چپ‌به‌راست (انگلیسی)', function () { setDir('ltr'); }, 'cd-tb--dir'),
+      h('span', {class: 'cd-tb-sep', 'aria-hidden': 'true'}),
+      alignBtns.right = btn(alignIcon('right'), 'راست‌چین (پیش‌فرض)', function () { exec('justifyRight'); }, 'cd-tb--al'),
+      alignBtns.center = btn(alignIcon('center'), 'وسط‌چین', function () { exec('justifyCenter'); }, 'cd-tb--al'),
+      alignBtns.left = btn(alignIcon('left'), 'چپ‌چین', function () { exec('justifyLeft'); }, 'cd-tb--al'),
+      alignBtns.justify = btn(alignIcon('justify'), 'دوطرفه (تراز از هر دو طرف)', function () { exec('justifyFull'); }, 'cd-tb--al'),
+      h('span', {class: 'cd-tb-sep', 'aria-hidden': 'true'}),
+      dirBtns.rtl = btn('فا', 'جهت بند: راست‌به‌چپ (فارسی)', function () { setDir('rtl'); }, 'cd-tb--dir'),
+      dirBtns.ltr = btn('En', 'جهت بند: چپ‌به‌راست (انگلیسی)', function () { setDir('ltr'); }, 'cd-tb--dir'),
+      h('span', {class: 'cd-tb-sep', 'aria-hidden': 'true'}),
       fontSel, sizeSel, colorIn, btn('✕', 'پاک‌کردن قالب‌بندی بخش انتخاب‌شده', function () { exec('removeFormat'); }),
     ]);
+    /* نشان‌دادن تراز و جهت بندِ مکان‌نما روی دکمه‌ها؛ بند بدون تراز صریح = راست‌چین (پیش‌فرض جعبه) */
+    function refreshTb() {
+      var s = window.getSelection(), n = s && s.rangeCount ? s.anchorNode : null;
+      if (!n || !rte.contains(n)) n = rte.firstChild;          // هنوز مکان‌نما نیست: بند اول
+      var blk = n ? topBlock(n) : null, al = 'right', di = 'rtl';
+      if (blk && blk.nodeType === 1) {
+        al = blk.style.textAlign || 'right'; di = blk.style.direction || 'rtl';
+        if (al === 'start') al = di === 'ltr' ? 'left' : 'right';
+        if (al === 'end') al = di === 'ltr' ? 'right' : 'left';
+      }
+      Object.keys(alignBtns).forEach(function (k) { alignBtns[k].classList.toggle('is-on', k === al); alignBtns[k].setAttribute('aria-pressed', k === al ? 'true' : 'false'); });
+      Object.keys(dirBtns).forEach(function (k) { dirBtns[k].classList.toggle('is-on', k === di); dirBtns[k].setAttribute('aria-pressed', k === di ? 'true' : 'false'); });
+    }
+    ['keyup', 'mouseup', 'focusin', 'touchend', 'input'].forEach(function (ev) { rte.addEventListener(ev, refreshTb); });
+    tb.addEventListener('click', function () { setTimeout(refreshTb, 0); });
+    setTimeout(refreshTb, 0);
     P.appendChild(h('div', {class: 'cd-rte-wrap'}, [tb, rte,
-      h('small', {class: 'muted', text: 'متغیرها را به شکل {نام} بنویسید یا از فهرست «متغیرها» بزنید. قالب‌بندی روی متن انتخاب‌شده اعمال می‌شود؛ تراز و جهت (RTL/LTR) روی بندی که مکان‌نما در آن است (برای بند انگلیسی «LTR» را بزنید).'})]));
+      h('small', {class: 'muted', text: 'متغیرها را به شکل {نام} بنویسید یا از فهرست «متغیرها» بزنید. قالب‌بندی روی متن انتخاب‌شده اعمال می‌شود. تراز (راست، وسط، چپ، دوطرفه) و جهت (فا/En) روی بندی است که مکان‌نما در آن است؛ پیش‌فرض راست‌چین است.'})]));
   }
   function insertVariable(name) {
     var tag = '{' + name + '}', el = selected();
@@ -623,8 +680,8 @@
       body.appendChild(row('روش', selectInput(modes, letter.mode, function (v) { letter.mode = v; letter.value = ''; paintField(); changed(); })));
       paintField(); body.appendChild(field); body.appendChild(note); paintNote();
       body.appendChild(h('button', {type: 'button', class: 'btn btn--sm', text: 'افزودن به گواهی', onclick: function () { if (!READONLY) addVarText(B_LETTER, 'شمارهٔ نامه: '); }}));
-      body.appendChild(h('p', {class: 'muted', text: 'شمارهٔ گواهی کاملاً خودکار است (متغیر «شماره گواهی»)؛ شمارهٔ نامه با متغیر «شماره نامه» چاپ می‌شود و هنگام فعال‌سازی برای هر گواهی ثبت می‌شود.'}));
-      if (!INIT.project) body.appendChild(h('p', {class: 'muted', text: 'این‌جا فقط نمونه است؛ مقدار واقعی با باز کردن طراح از داخل یک پروژه (یا در مرحلهٔ «تأیید و انتشار») ذخیره می‌شود.'}));
+      body.appendChild(h('p', {class: 'muted', text: 'شمارهٔ نامه را همین‌جا یک‌بار وارد کنید؛ با متغیر «شماره نامه» چاپ می‌شود و هنگام فعال‌سازی برای هر گواهی ثبت می‌شود. شمارهٔ یکتای گواهی (مثل CERT-1405-0001) کاملاً خودکار ساخته می‌شود و چیزی برای تایپ ندارد.'}));
+      if (!INIT.project) body.appendChild(h('p', {class: 'muted', text: 'این‌جا فقط نمونه است؛ شمارهٔ نامه فقط با باز کردن طراح از داخل یک پروژه (مرحلهٔ «قالب و امضا») ذخیره می‌شود و در مرحلهٔ «تأیید و انتشار» دوباره پرسیده نمی‌شود.'}));
     });
   }
   function dateDrawer() {
@@ -711,9 +768,45 @@
 
   /* ───── دکمه‌های پایین پنل (ذخیره و مرحلهٔ بعد / پایان / قالب آماده) ───── */
   var footBox = document.getElementById('cd-foot');
-  function postForm(url) {
-    var f = h('form', {method: 'post', action: url, hidden: true}, [h('input', {type: 'hidden', name: 'csrfmiddlewaretoken', value: csrf})]);
+  function postForm(url, extra) {
+    var kids = [h('input', {type: 'hidden', name: 'csrfmiddlewaretoken', value: csrf})];
+    Object.keys(extra || {}).forEach(function (k) { kids.push(h('input', {type: 'hidden', name: k, value: extra[k]})); });
+    var f = h('form', {method: 'post', action: url, hidden: true}, kids);
     document.body.appendChild(f); state.dirty = false; f.submit();
+  }
+  /* ───── پایان طراحی: ذخیره ← پرسش «قالب آماده؟» ← بازگشت ───── */
+  var rdm = document.getElementById('rdm'), askKey = 'cd-ready-no:' + (INIT.ready_url || '');
+  function askedNo() { try { return sessionStorage.getItem(askKey) === '1'; } catch (e) { return false; } }
+  function finishHref() { var a = document.querySelector('.page-head__actions a'); return a ? a.href : (INIT.urls.list || location.pathname); }
+  function goFinish() { state.dirty = false; location.href = finishHref(); }
+  function closeReady() { if (!rdm) return; rdm.hidden = true; document.removeEventListener('keydown', rdmKey, true); }
+  function rdmKey(e) { if (e.key === 'Escape') { e.stopPropagation(); closeReady(); } }
+  function openReady() {
+    rdm.hidden = false; document.addEventListener('keydown', rdmKey, true);
+    var y = document.getElementById('rdm-yes'); if (y) y.focus();
+  }
+  function finish() {
+    if (READONLY) { goFinish(); return; }
+    save().then(function (ok) {
+      if (!ok) return;
+      if (!rdm || INIT.is_ready || !INIT.ready_url || askedNo()) goFinish(); else openReady();
+    });
+  }
+  if (rdm) {
+    document.getElementById('rdm-yes').addEventListener('click', function () {
+      closeReady(); say('در حال افزودن به قالب‌های آماده…');
+      postForm(INIT.ready_url, INIT.project ? {project: INIT.project} : {});
+    });
+    document.getElementById('rdm-no').addEventListener('click', function () {
+      try { sessionStorage.setItem(askKey, '1'); } catch (e) { /* بدون ذخیره‌سازی: فقط ادامه */ }
+      closeReady(); goFinish();
+    });
+    document.getElementById('rdm-x').addEventListener('click', closeReady);
+    rdm.addEventListener('click', function (e) { if (e.target === rdm) closeReady(); });
+  }
+  if (!READONLY) {
+    var headLink = document.querySelector('.page-head__actions a');
+    if (headLink) headLink.addEventListener('click', function (e) { e.preventDefault(); finish(); });
   }
   function renderFoot() {
     while (footBox.firstChild) footBox.removeChild(footBox.firstChild);
@@ -721,10 +814,7 @@
     if (state.step === 1) {
       footBox.appendChild(h('button', {type: 'button', class: 'btn btn--save', text: 'ذخیره و مرحلهٔ بعد ›', onclick: function () { save().then(function (ok) { if (ok) setStep(2); }); }}));
     } else {
-      footBox.appendChild(h('button', {type: 'button', class: 'btn btn--save', text: 'ذخیره و پایان', onclick: function () {
-        save().then(function (ok) { if (ok) { state.dirty = false; var a = document.querySelector('.page-head__actions a'); location.href = a ? a.href : INIT.urls.list || location.pathname; } }); }}));
-      footBox.appendChild(h('button', {type: 'button', class: 'btn btn--ghost', text: 'افزودن به قالب‌های آماده', title: 'فقط ثابت‌ها ذخیره می‌شوند: پس‌زمینه، متن‌های ثابت، امضا، مهر و QR',
-        onclick: function () { save().then(function (ok) { if (ok) postForm(INIT.ready_url); }); }}));
+      footBox.appendChild(h('button', {type: 'button', class: 'btn btn--save', text: 'ذخیره و پایان', onclick: finish}));
       footBox.appendChild(h('button', {type: 'button', class: 'btn btn--ghost btn--sm', text: '‹ مرحلهٔ قبل', onclick: function () { setStep(1); }}));
     }
   }

@@ -1,0 +1,12 @@
+{# فیلد تله (honeypot): برای کاربر نامرئی است؛ رباتی که همهٔ فیلدها را پر کند شناسایی می‌شود. #}
+<div class="cm-hp" aria-hidden="true"><label>وب‌سایت<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+{# کد تصویری: فقط وقتی نمایش داده می‌شود که سامانه رفتار مشکوک تشخیص داده باشد. #}
+{% if captcha %}
+<div class="cm-cap" data-captcha>
+  <div class="cm-cap__img">
+    <img src="{% url 'certificates:captcha' %}" width="160" height="56" alt="تصویر کد امنیتی" data-captcha-img>
+    <button type="button" class="cm-cap__new" data-captcha-new aria-label="تصویر جدید" title="تصویر جدید"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
+  </div>
+  <input id="captcha" name="captcha" class="ltr" inputmode="numeric" autocomplete="off" maxlength="8" required placeholder="کد تصویر" aria-label="کد داخل تصویر را وارد کنید">
+</div>
+{% endif %}

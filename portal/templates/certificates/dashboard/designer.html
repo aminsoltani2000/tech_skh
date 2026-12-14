@@ -1,11 +1,11 @@
 {% extends "dashboard/base.html" %}
 {% load static %}
 {% block title %}طراحی «{{ tpl.title }}»{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=10"><link rel="stylesheet" href="{% static 'css/jalali-picker.css' %}"><script src="{% static 'js/cert-ui.js' %}?v=2" defer></script><script src="{% static 'js/jalali-core.js' %}" defer></script><script src="{% static 'js/jalali-picker.js' %}" defer></script>{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=15"><link rel="stylesheet" href="{% static 'css/jalali-picker.css' %}"><script src="{% static 'js/cert-ui.js' %}?v=3" defer></script><script src="{% static 'js/jalali-core.js' %}" defer></script><script src="{% static 'js/jalali-picker.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs">{% if job %}<a href="{% url 'certs:step' job.pk 'template' %}">پروژهٔ «{{ job.title }}» ‹ قالب و امضا</a>{% else %}<a href="{% url 'certs:templates' %}">قالب‌ها</a>{% endif %}</p><h1>طراحی «{{ tpl.title }}»</h1></div>
   <div class="page-head__actions">{% if job %}<a class="btn btn--sm" href="{% url 'certs:step' job.pk 'template' %}">پایان طراحی و بازگشت به مراحل پروژه ‹</a>{% endif %}</div></div>
-{% if not editable %}<div class="alert alert--warning"><span>این قالب را شخص دیگری ساخته؛ فقط می‌توانید ببینید. برای ویرایش، از صفحهٔ قالب‌ها «کپی» بگیرید.</span></div>{% endif %}
+{% if not can_edit %}<div class="alert alert--warning"><span>{% if tpl_orphan %}سازندهٔ این قالب دیگر در سامانه نیست و فقط مدیر سایت می‌تواند آن را ویرایش کند.{% else %}این قالب را کاربر دیگری ساخته؛ فقط می‌توانید ببینید.{% endif %} برای ویرایش، از صفحهٔ قالب‌ها «کپی» بگیرید.</span></div>{% endif %}
 {% if no_signers and editable %}<div class="alert"><span>امضاکننده‌ای ثبت نشده است. اگر گواهی امضا دارد، <a href="{% url 'certs:signer_new' %}{% if job %}?next={{ request.get_full_path|urlencode }}{% endif %}">اول یک امضاکننده بسازید</a> و برگردید. مهر و آرم هم از تب «<a href="{% url 'certs:stamp_new' %}{% if job %}?next={{ request.get_full_path|urlencode }}{% endif %}">مهر و نشان</a>» ساخته می‌شود.</span></div>{% endif %}
 {% if no_fonts %}<div class="alert alert--error"><span>هیچ فونتی در <code>static/fonts/certs</code> پیدا نشد؛ متن فارسی رندر نمی‌شود.</span></div>{% endif %}
 {% csrf_token %}
@@ -47,13 +47,26 @@
   </div>
 </div>
 
-{% if tpl_locked %}<div class="alert alert--warning"><span>این قالب در یک پروژهٔ فعال استفاده می‌شود و قفل است تا گواهی‌های صادرشده تغییر نکنند. برای تغییر، از قالب <b>کپی</b> بگیرید یا پروژه را غیرفعال کنید.</span></div>{% endif %}
+{% if tpl_locked and can_edit %}<div class="alert alert--warning"><span>این قالب شماست، اما در یک پروژهٔ فعال استفاده می‌شود و قفل است تا گواهی‌های صادرشده تغییر نکنند. برای تغییر، از قالب <b>کپی</b> بگیرید یا پروژه را غیرفعال کنید.</span></div>{% endif %}
 
 <div id="sg-modal" class="sg-modal" hidden role="dialog" aria-modal="true" aria-labelledby="sg-title">
   <div class="sg-modal__box"><div class="sg-modal__head"><h3 id="sg-title">انتخاب امضاکننده</h3><button type="button" class="btn btn--ghost btn--sm" id="sg-close">بستن</button></div>
     <div id="sg-list" class="sg-list"></div></div></div>
+<div id="rdm" class="cpm" hidden role="dialog" aria-modal="true" aria-labelledby="rdm-title">
+  <div class="cpm__box">
+    <div class="cpm__head"><h3 id="rdm-title">طراحی ذخیره شد</h3><button type="button" class="ibtn" id="rdm-x" aria-label="بستن و ماندن در طراح"><svg class="ico"><use href="#d-close"/></svg></button></div>
+    <p class="cpm__lead">آیا می‌خواهید این قالب جزو <b>قالب‌های آماده</b> هم ذخیره شود تا بعداً در پروژه‌های دیگر راحت برش دارید؟</p>
+    <ul class="cpm__list">
+      <li>پس‌زمینه، متن‌های ثابت، امضا، مهر و QR ذخیره می‌شوند.</li>
+      <li>متغیرها نمایش داده نمی‌شوند؛ متن‌هایی که متغیر اکسل دارند در قالب آماده نمی‌آیند.</li>
+      <li>قالب فعلی شما همان‌طور که هست می‌ماند.</li>
+    </ul>
+    <div class="cpm__foot"><button type="button" class="btn" id="rdm-yes"><svg class="ico"><use href="#d-star"/></svg>بله، ذخیره شود</button>
+      <button type="button" class="btn btn--ghost" id="rdm-no">نه، فقط ادامه</button></div>
+  </div>
+</div>
 <div id="cd-modal" class="cd-modal" hidden><img id="cd-modal-img" alt="پیش‌نمایش واقعی گواهی"><small>برای بستن کلیک کنید</small></div>
 {{ initial|json_script:"designer-data" }}
 <script src="{% static 'js/cert-rich.js' %}?v=2"></script>
-<script src="{% static 'js/cert-designer.js' %}?v=4"></script>
+<script src="{% static 'js/cert-designer.js' %}?v=8"></script>
 {% endblock %}

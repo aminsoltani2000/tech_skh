@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static core_tags %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/cert-public.css' %}?v=8">{% endblock %}
 {% block main %}
 <section class="page-head"><div class="wrap"><h1>دریافت گواهی</h1><p class="muted">{{ project.title }}</p></div></section>
 <section class="section"><div class="wrap">
@@ -14,10 +14,12 @@
     <form method="post" novalidate>{% csrf_token %}
       <p><label for="code">{% if mode == 'national' %}کد ملی{% elif mode == 'personnel' %}شمارهٔ پرسنلی{% else %}کد ملی یا شمارهٔ پرسنلی{% endif %}</label>
         <input id="code" name="code" class="ltr" inputmode="numeric" autocomplete="off" maxlength="64" required style="width:100%;text-align:center;font-size:1.2rem"></p>
+      {% include "certificates/public/_captcha.html" %}
       <button class="btn" type="submit">نمایش گواهی</button>
     </form>
     <p class="muted">اطلاعات شما فقط برای یافتن گواهی استفاده می‌شود و ذخیره نمی‌شود.</p>
   {% endif %}
   </div>
 </div></section>
+<script src="{% static 'js/cert-my.js' %}?v=3" defer></script>
 {% endblock %}

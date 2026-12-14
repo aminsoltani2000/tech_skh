@@ -161,7 +161,7 @@ class CreateAndWorkflowTests(BaseTestCase):
     def test_create_with_valid_attachment_is_atomic_success(self):
         self.login(self.author1)
         data = news_post(**{**mgmt("attachments", 1), "attachments-0-kind": "file", "attachments-0-role": "general",
-                            "attachments-0-order": "0", "attachments-0-file": SimpleUploadedFile("a.pdf", b"%PDF-1.4")})
+                            "attachments-0-order": "0", "attachments-0-file": SimpleUploadedFile("a.pdf", b"%PDF-1.4\n%%EOF")})
         self.assertEqual(self.client.post("/dashboard/news/create/", data).status_code, 302)
         n = News.objects.get(title="خبر تازه")
         self.assertEqual(n.attachments.count(), 1)
@@ -179,7 +179,7 @@ class CreateAndWorkflowTests(BaseTestCase):
         extra = {**mgmt("attachments", 2)}
         for i in range(2):
             extra.update({f"attachments-{i}-kind": "file", f"attachments-{i}-role": "general", f"attachments-{i}-order": str(i),
-                          f"attachments-{i}-is_primary": "on", f"attachments-{i}-file": SimpleUploadedFile(f"{i}.pdf", b"%PDF")})
+                          f"attachments-{i}-is_primary": "on", f"attachments-{i}-file": SimpleUploadedFile(f"{i}.pdf", b"%PDF-1.4\n%%EOF")})
         resp = self.client.post("/dashboard/news/create/", news_post(**extra))
         self.assertEqual(resp.status_code, 400)
         self.assertFalse(News.objects.filter(title="خبر تازه").exists())
@@ -216,7 +216,7 @@ class QuestionDashboardTests(BaseTestCase):
              "visibility": "public", **mgmt("attachments", 1 if with_file else 0)}
         if with_file:
             d.update({"attachments-0-kind": "file", "attachments-0-role": "general", "attachments-0-order": "0",
-                      "attachments-0-file": SimpleUploadedFile("q.pdf", b"%PDF-1.4")})
+                      "attachments-0-file": SimpleUploadedFile("q.pdf", b"%PDF-1.4\n%%EOF")})
         return {**d, **kw}
 
     def test_question_is_a_titled_file(self):
@@ -275,7 +275,7 @@ class QuestionManualEntryTests(QuestionDashboardTests):
         for value in ("فصل ۳", "اسید", "1405-1406"):
             self.assertIn(f'value="{value}"', html)
         data = self.qdata(chapter_new="", topic_new="", academic_year_new="",
-                          **{"attachments-0-file": SimpleUploadedFile("b.pdf", b"%PDF-1.4")})
+                          **{"attachments-0-file": SimpleUploadedFile("b.pdf", b"%PDF-1.4\n%%EOF")})
         self.assertEqual(self.client.post(f"/dashboard/question-bank/{q.pk}/edit/", data).status_code, 302)
         q.refresh_from_db()
         self.assertEqual((q.chapter, q.topic, q.academic_year), (None, None, None))
@@ -287,7 +287,7 @@ class QuestionManualEntryTests(QuestionDashboardTests):
         q = Question.objects.get()
         other = Course.objects.create(stage=self.stage, name="زیست")
         data = self.qdata(course=other.pk, chapter_new="فصل ۱",
-                          **{"attachments-0-file": SimpleUploadedFile("c.pdf", b"%PDF-1.4")})
+                          **{"attachments-0-file": SimpleUploadedFile("c.pdf", b"%PDF-1.4\n%%EOF")})
         self.assertEqual(self.client.post(f"/dashboard/question-bank/{q.pk}/edit/", data).status_code, 302)
         q.refresh_from_db()
         self.assertEqual((q.course_id, q.chapter.course_id), (other.pk, other.pk))

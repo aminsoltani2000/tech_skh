@@ -3,6 +3,8 @@
    (تصویرک، توضیح، یادداشت) کنار می‌روند (data-fit=۱ تا ۶). فرم و فیلدها هیچ‌وقت حذف نمی‌شوند. */
 (function () {
   "use strict";
+  initIssuedList();
+  initCaptcha();
   var hero = document.querySelector(".cm-hero");
   var card = hero && hero.querySelector(".cm-card");
   if (!hero || !card) return;
@@ -41,4 +43,43 @@
   window.addEventListener("load", fit);
   window.addEventListener("resize", onResize);
   window.addEventListener("orientationchange", function () { setTimeout(fit, 200); });
+
+/* «تصویر جدید» برای کد تصویری؛ هر درخواست کد تازه می‌سازد و کد قبلی باطل می‌شود. */
+function initCaptcha() {
+  var img = document.querySelector("[data-captcha-img]");
+  var btn = document.querySelector("[data-captcha-new]");
+  if (!img || !btn) return;
+  var base = img.getAttribute("src").split("?")[0];
+  btn.addEventListener("click", function () {
+    img.setAttribute("src", base + "?r=" + Date.now());
+    var box = document.getElementById("captcha");
+    if (box) { box.value = ""; box.focus(); }
+  });
+}
+
+/* جست‌وجوی زندهٔ فهرست گواهی‌های صادرشده روی همین صفحه؛ دکمهٔ «جست‌وجو» همچنان در همهٔ دوره‌ها (سمت سرور) می‌گردد. */
+function initIssuedList() {
+  var q = document.querySelector("[data-cl-q]");
+  var list = document.querySelector("[data-cl-list]");
+  if (!q || !list) return;
+  var rows = [].slice.call(list.querySelectorAll(".cl-row"));
+  var empty = document.querySelector("[data-cl-empty]");
+  var digits = {"۰":"0","۱":"1","۲":"2","۳":"3","۴":"4","۵":"5","۶":"6","۷":"7","۸":"8","۹":"9","٠":"0","١":"1","٢":"2","٣":"3","٤":"4","٥":"5","٦":"6","٧":"7","٨":"8","٩":"9"};
+  function norm(t) {
+    return String(t || "").replace(/[۰-۹٠-٩]/g, function (d) { return digits[d]; })
+      .replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/[\u200c\u200d]/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+  var cache = rows.map(function (r) { return norm(r.getAttribute("data-cl-text")); });
+  function run() {
+    var term = norm(q.value), shown = 0;
+    rows.forEach(function (r, i) {
+      var ok = !term || cache[i].indexOf(term) !== -1;
+      r.hidden = !ok;
+      if (ok) shown++;
+    });
+    if (empty) empty.hidden = shown !== 0;
+  }
+  q.addEventListener("input", run);
+  run();
+}
 })();

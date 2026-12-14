@@ -220,6 +220,7 @@ def _job_context(request, job):
     rows = job.rows()
     groups = job.blocker_groups()
     return {
+        "detail_names": detail_field_names(project),
         "job": job, "project": project, "tpl": tpl, "rows_all": rows, "total": len(rows),
         "n_err": sum(1 for r in rows if r.has_error and not r.skipped),
         "n_skip": sum(1 for r in rows if r.skipped),
@@ -266,9 +267,28 @@ def _preview_ctx(request, job, rows):
             "prev_r": job.row(pv.n - 1) if pv else None, "next_r": job.row(pv.n + 1) if pv else None}
 
 
+# فیلدهای اطلاعات دوره (توصیفی): در مرحلهٔ انتشار و در صفحهٔ مدیریتِ پروژهٔ فعال هم قابل‌ویرایش‌اند.
+DETAIL_FIELDS = ("issuer_kind", "instructor_name", "executed_from", "executed_to", "edu_level", "course_scope",
+                 "appreciation_type", "is_listed")
+DETAIL_DATE_FIELDS = ("executed_from", "executed_to")
+
+
+def detail_field_names(project):
+    """فیلدهایی از اطلاعات دوره که برای این نوع (گواهی/تقدیرنامه) نشان داده می‌شود؛ ترتیب = ترتیب نمایش."""
+    if project.is_appreciation:
+        return ("issuer_kind", "executed_from", "executed_to", "edu_level", "appreciation_type", "is_listed")
+    return ("issuer_kind", "instructor_name", "executed_from", "executed_to", "edu_level", "course_scope", "is_listed")
+
+
+def _details(cd):
+    """مقدارهای اطلاعات دوره از فرم تاییدشده برای ذخیره در پروژه."""
+    return {f: cd[f] for f in DETAIL_FIELDS}
+
+
 def _settings_initial(job):
     p = job.project
-    return {"title": job.title, "description": p.description, "issuer_name": p.issuer_name, "issue_date": job.issue_date,
+    return {"title": job.title, "description": p.description, "issuer_name": p.issuer_name, "issue_date": p.issue_date,
+            **{f: getattr(p, f) for f in DETAIL_FIELDS},
             "name_pattern": job.name_pattern,
             "letter_mode": p.letter_mode, "letter_number": p.letter_number, "letter_serial": p.letter_serial,
             "letter_serial_increment": p.letter_serial_increment,
@@ -342,6 +362,7 @@ class StepView(CertMixin, TemplateView):
             for t in tpls:
                 t.editable = cperms.can_edit_template(self.request.user, t)
                 t.is_current = ctx["tpl"] is not None and t.pk == ctx["tpl"].pk
+            tpls.sort(key=lambda t: not t.is_current)   # قالب انتخاب‌شده اول می‌آید (مرتب‌سازی پایدار)
             mapping = job.mapping_state()
             for i, m in enumerate(mapping):
                 m["i"] = i
@@ -356,6 +377,8 @@ class StepView(CertMixin, TemplateView):
             ctx.update(_preview_ctx(self.request, job, rows))
             ctx.update(form=JobSettingsForm(columns=job.columns, initial=_settings_initial(job)),
                        mapping=job.mapping_state())
+        if step in ("template", "publish"):     # شمارهٔ نامه فقط نمایش داده می‌شود؛ ویرایشش در طراح است
+            ctx.update(uses_letter=job.uses_letter, letter_ok=job.letter_configured, letter_summary=job.letter_summary())
         return ctx
 
 
@@ -375,20 +398,21 @@ def _back(request, job, default_step=None):
 STEP_FIELDS = {
     "data": ("national_col", "personnel_col", "lookup_mode", "name_pattern", "ignore_warnings"),
     "template": (),
-    "publish": ("title", "description", "issuer_name", "issue_date",
-                "letter_mode", "letter_number", "letter_serial", "letter_serial_increment"),
-    "manage": ("title", "description", "issuer_name", "lookup_mode"),
+    # شمارهٔ نامه در این مرحله پرسیده نمی‌شود؛ فقط در طراح قالب (کشوی «شماره») تنظیم می‌شود.
+    "publish": ("title", "description", "issuer_name", "issue_date", *DETAIL_FIELDS),
+    "manage": ("title", "description", "issuer_name", "lookup_mode", *DETAIL_FIELDS),
 }
 
 
-CHECKBOX_FIELDS = ("ignore_warnings", "letter_serial_increment")
+CHECKBOX_FIELDS = ("ignore_warnings", "letter_serial_increment", "is_listed")
 
 
 def _step_post_data(job, post, step):
     """مقدار فعلی پروژه + فقط فیلدهای همین مرحله از فرم ارسالی (مراحل فقط بخش خودشان را عوض می‌کنند)."""
     base = {k: ("" if v is None else v) for k, v in _settings_initial(job).items()}
-    if base.get("issue_date"):
-        base["issue_date"] = base["issue_date"].isoformat()
+    for f in ("issue_date", *DETAIL_DATE_FIELDS):
+        if base.get(f):
+            base[f] = base[f].isoformat()
     for f in CHECKBOX_FIELDS:                 # تیک‌ها: خاموش = اصلاً در فرم نیست
         if not base.get(f):
             base.pop(f, None)
@@ -412,14 +436,17 @@ def project_settings(request, pk):
         form = JobSettingsForm(_step_post_data(job, request.POST, step), columns=job.columns)
     else:
         step = ""
-        form = JobSettingsForm(request.POST, columns=job.columns)
+        data = request.POST.copy()
+        if "is_listed" not in data and job.project.is_listed:      # فرم قدیمیِ بدون این تیک، وضعیت فعلی را عوض نکند
+            data["is_listed"] = "on"
+        form = JobSettingsForm(data, columns=job.columns)
     if not form.is_valid():
         messages.error(request, " ".join(e for errs in form.errors.values() for e in errs))
         return _back(request, job, step if step in STEP_ORDER else None)
     cd = form.cleaned_data
     if job.project.is_locked:   # پروژهٔ فعال: فقط اطلاعات توصیفی و روش دریافت
         job.update(title=cd["title"].strip(), description=cd["description"].strip(),
-                   issuer_name=cd["issuer_name"].strip(), lookup_mode=cd["lookup_mode"])
+                   issuer_name=cd["issuer_name"].strip(), lookup_mode=cd["lookup_mode"], **_details(cd))
         messages.success(request, "اطلاعات پروژه ذخیره شد. (تنظیمات صدور تا زمانی که پروژه فعال است قفل می‌ماند.)")
         return _back(request, job)
     chosen = job.project.column_map or {}
@@ -435,7 +462,8 @@ def project_settings(request, pk):
         issue_date=cd["issue_date"], letter_mode=cd["letter_mode"], letter_number=cd["letter_number"],
         letter_serial=cd["letter_serial"], letter_serial_increment=cd["letter_serial_increment"],
         name_pattern=cd["name_pattern"].strip(), column_map=chosen, national_col=cd["national_col"],
-        personnel_col=cd["personnel_col"], lookup_mode=cd["lookup_mode"], ignore_warnings=cd["ignore_warnings"])
+        personnel_col=cd["personnel_col"], lookup_mode=cd["lookup_mode"], ignore_warnings=cd["ignore_warnings"],
+        **_details(cd))
     _log(request.user, A.UPDATE, job.project, detail="تنظیمات پروژهٔ گواهی")
     messages.success(request, "ذخیره شد و ردیف‌ها دوباره بررسی شد." if step in ("", "data") else "ذخیره شد.")
     return _back(request, job, step if step in STEP_ORDER else None)
@@ -553,7 +581,8 @@ def project_activate(request, pk):
         cd = form.cleaned_data
         job.update(title=cd["title"].strip(), description=cd["description"].strip(), issuer_name=cd["issuer_name"].strip(),
                    issue_date=cd["issue_date"], letter_mode=cd["letter_mode"], letter_number=cd["letter_number"],
-                   letter_serial=cd["letter_serial"], letter_serial_increment=cd["letter_serial_increment"])
+                   letter_serial=cd["letter_serial"], letter_serial_increment=cd["letter_serial_increment"],
+                   **_details(cd))
     try:
         n = services.activate(job)
     except services.ActivationError as exc:
@@ -711,8 +740,12 @@ class TemplateListView(CertMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         items = list(cperms.templates_for(self.request.user).select_related("created_by"))
+        locked_ids = set(CertProject.objects.filter(status=ProjectStatus.ACTIVE, template__in=items)
+                         .values_list("template_id", flat=True))
         for t in items:
-            t.editable = cperms.can_edit_template(self.request.user, t)
+            t.owned = cperms.can_edit_template(self.request.user, t)
+            t.locked = t.pk in locked_ids
+            t.editable = t.owned and not t.locked
         ctx["templates"] = items
         return ctx
 
@@ -789,21 +822,50 @@ class TemplateDeleteView(CertMixin, TemplateView):
         return redirect("certs:templates")
 
 
+def _blank_background(width, height):
+    """پس‌زمینهٔ سفید هم‌اندازهٔ قالب اصلی (وقتی کاربر «تصویر زمینه» را کپی نمی‌کند)."""
+    from PIL import Image
+    w, h = max(int(width or 0), 200), max(int(height or 0), 200)
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), "#ffffff").save(buf, format="PNG", optimize=True)
+    return ContentFile(buf.getvalue(), name="blank.png")
+
+
+@never_cache
 @require_POST
 def template_duplicate(request, pk):
+    """کپی قالب با انتخاب موارد: تصویر زمینه، امضا (و مهر)، QR، متن ثابت.
+    فرم گزینه‌ها با فیلد opts=1 می‌آید؛ بدون آن (درخواست ساده) همه‌چیز کپی می‌شود.
+    اگر از داخل یک پروژه (project=) آمده و پروژه قفل نیست، کپی خودکار به همان پروژه وصل می‌شود."""
     _require_cert_user(request)
     src = _template_or_404(request, pk)
-    with src.background.open("rb") as fh:
-        content = ContentFile(fh.read(), name="copy.png" if src.background.name.endswith(".png") else "copy.jpg")
+    has_opts = request.POST.get("opts") == "1"
+
+    def want(name):
+        return (not has_opts) or request.POST.get(name) == "1"
+
+    if want("keep_bg"):
+        with src.background.open("rb") as fh:
+            content = ContentFile(fh.read(), name="copy.png" if src.background.name.endswith(".png") else "copy.jpg")
+    else:
+        content = _blank_background(src.width_px, src.height_px)
+    elements = (dz.copy_design(src.design, text=want("keep_text"), sign=want("keep_sign"), qr=want("keep_qr"))
+                if has_opts else [dict(el) for el in (src.design or [])])   # بدون فرم گزینه‌ها: کپی کامل مثل قبل
     copy = CertTemplate(title=f"{src.title} (کپی)"[:150], kind=src.kind, width_px=src.width_px, height_px=src.height_px,
-                        design=src.design, created_by=request.user, is_active=True)
+                        design=elements, created_by=request.user, is_active=True)
     copy.background.save(content.name, content, save=False)
     copy.save()
     _log(request.user, A.CREATE, copy, detail=f"کپی از «{src.title}»")
-    messages.success(request, "قالب کپی شد؛ می‌توانید آن را آزادانه ویرایش کنید.")
-    return redirect("certs:template_design", pk=copy.pk)
+    job = _designer_job(request)
+    if job is not None and not job.project.is_locked:
+        job.update(template=copy, column_map={})
+    messages.success(request, "قالب کپی شد و برای این پروژه انتخاب شد؛ می‌توانید آزادانه ویرایشش کنید." if job is not None and not job.project.is_locked
+                     else "قالب کپی شد؛ می‌توانید آزادانه ویرایشش کنید.")
+    qs = f"?project={job.pk}" if job else ""
+    return redirect(reverse("certs:template_design", args=[copy.pk]) + qs)
 
 
+@never_cache
 @require_POST
 def template_ready(request, pk):
     """افزودن به «قالب‌های آماده»: نسخهٔ مستقلی از قالب با فقط ثابت‌ها (بدون کادرهای وصل‌شده به اکسل)."""
@@ -811,6 +873,11 @@ def template_ready(request, pk):
     src = _template_or_404(request, pk)
     if not cperms.can_edit_template(request.user, src):
         raise PermissionDenied
+    job = _designer_job(request)
+    back = redirect("certs:step", pk=job.pk, step="template") if job else redirect("certs:templates")
+    if src.is_ready:
+        messages.info(request, "این قالب از قبل جزو قالب‌های آماده است.")
+        return back
     with src.background.open("rb") as fh:
         content = ContentFile(fh.read(), name="ready.png" if src.background.name.endswith(".png") else "ready.jpg")
     copy = CertTemplate(title=f"{src.title} (آماده)"[:150], kind=src.kind, width_px=src.width_px, height_px=src.height_px,
@@ -818,8 +885,8 @@ def template_ready(request, pk):
     copy.background.save(content.name, content, save=False)
     copy.save()
     _log(request.user, A.CREATE, copy, detail=f"قالب آماده از «{src.title}»")
-    messages.success(request, "به قالب‌های آماده اضافه شد (کادرهای اکسل حذف شدند؛ شماره و تاریخ می‌مانند و مقدارشان تازه می‌شود).")
-    return redirect("certs:templates")
+    messages.success(request, "به قالب‌های آماده اضافه شد (متغیرهای اکسل در آن نمایش داده نمی‌شوند؛ شماره و تاریخ می‌مانند).")
+    return back
 
 
 # ───────────────────────── طراح قالب ─────────────────────────
@@ -849,7 +916,8 @@ class TemplateDesignView(CertMixin, TemplateView):
         job = _designer_job(self.request)
         row = (job.rows()[0] if job and job.rows() else None)
         locked = cperms.template_is_locked(tpl)
-        editable = cperms.can_edit_template(self.request.user, tpl) and not locked
+        can_edit = cperms.can_edit_template(self.request.user, tpl)
+        editable = can_edit and not locked
         samples = {k: rendering.clean_value(v) for k, v in _sample_values(job, row).items()}
         signers = [{"id": s.pk, "name": s.name, "title": s.title, "img": s.signature.url if s.signature else ""}
                    for s in cperms.own_signers_for(self.request.user).filter(Q(is_active=True) | Q(pk__in=tpl.signer_ids))]
@@ -874,9 +942,11 @@ class TemplateDesignView(CertMixin, TemplateView):
                        "increment": job.project.letter_serial_increment} if job else None,
             "issue_date": job.issue_date.isoformat() if job and job.issue_date else "",
             "ready_url": reverse("certs:template_ready", args=[tpl.pk]),
+            "is_ready": bool(tpl.is_ready),
         }
         ctx.update(tpl=tpl, initial=initial, editable=editable, job=job, no_fonts=not family_names(),
-                   no_signers=not signers, no_stamps=not stamps, cert_admin=cperms.is_admin(self.request.user), tpl_locked=locked)
+                   no_signers=not signers, no_stamps=not stamps, cert_admin=cperms.is_admin(self.request.user), tpl_locked=locked,
+                   can_edit=can_edit, tpl_orphan=tpl.created_by_id is None)
         return ctx
 
 

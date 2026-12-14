@@ -1,50 +1,75 @@
 {% extends "dashboard/base.html" %}
 {% load static dash_tags core_tags %}
 {% block title %}تأیید و انتشار — {{ job.title }}{% endblock %}
-{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><script src="{% static 'js/cert-ui.js' %}?v=2" defer></script>{% endblock %}
+{% block head_extra %}{{ form.media }}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=15"><script src="{% static 'js/cert-ui.js' %}?v=3" defer></script>{% endblock %}
 {% block content %}
 <div class="page-head"><div><p class="crumbs"><a href="{% url 'certs:home' %}">پروژه‌های گواهی</a> ‹ {{ job.title }}</p><h1>تأیید و انتشار</h1>
-  <p class="muted">تنظیمات صدور را ببینید، نمونهٔ چند نفر را بررسی کنید و پروژه را فعال کنید تا افراد بتوانند گواهی خود را بگیرند.</p></div></div>
+  <p class="muted">آخرین مرحله: مشخصات را مرور کنید و پروژه را فعال کنید.</p></div></div>
 {% include "certificates/dashboard/_stepper.html" %}
 
-<section class="panel">
-  <div class="panel__head"><h2>خلاصهٔ مراحل</h2></div>
-  <ul class="wz-checks">
-    <li class="wz-check {% if groups.data %}wz-check--bad{% else %}wz-check--ok{% endif %}"><b>{{ n_ok|fa_num }}</b> فرد آمادهٔ صدور{% if n_skip %} ({{ n_skip|fa_num }} ردیف کنار گذاشته){% endif %}{% if n_warn %} · {{ n_warn|fa_num }} دارای هشدار{% endif %} <a href="{% url 'certs:step' job.pk 'data' %}">بررسی داده‌ها</a></li>
-    <li class="wz-check {% if groups.template %}wz-check--bad{% else %}wz-check--ok{% endif %}">قالب: {% if tpl %}«{{ tpl.title }}»{% else %}انتخاب نشده{% endif %} <a href="{% url 'certs:step' job.pk 'template' %}">قالب و امضا</a></li>
-  </ul>
-</section>
+<div class="pubx-tiles">
+  <a class="pubx-tile {% if groups.data %}is-bad{% else %}is-ok{% endif %}" href="{% url 'certs:step' job.pk 'data' %}">
+    <span class="pubx-tile__ico" aria-hidden="true"></span>
+    <span class="pubx-tile__txt"><b>{{ n_ok|fa_num }} نفر آماده</b><small>{% if n_skip or n_warn %}{% if n_skip %}{{ n_skip|fa_num }} کنار گذاشته{% endif %}{% if n_skip and n_warn %} · {% endif %}{% if n_warn %}{{ n_warn|fa_num }} هشدار{% endif %}{% else %}فهرست افراد{% endif %}</small></span></a>
+  <a class="pubx-tile {% if groups.template %}is-bad{% else %}is-ok{% endif %}" href="{% url 'certs:step' job.pk 'template' %}">
+    <span class="pubx-tile__ico" aria-hidden="true"></span>
+    <span class="pubx-tile__txt"><b>{% if tpl %}قالب انتخاب شد{% else %}قالب انتخاب نشده{% endif %}</b><small>{% if tpl %}«{{ tpl.title }}»{% else %}برای ادامه یک قالب بردارید{% endif %}</small></span></a>
+  {% if uses_letter %}
+  <a class="pubx-tile {% if letter_ok %}is-ok{% else %}is-bad{% endif %}" href="{% url 'certs:template_design' tpl.pk %}?project={{ job.pk }}">
+    <span class="pubx-tile__ico" aria-hidden="true"></span>
+    <span class="pubx-tile__txt"><b>{% if letter_ok %}شمارهٔ نامه ثبت شد{% else %}شمارهٔ نامه مانده{% endif %}</b><small>{% if letter_ok %}<span class="ltr">{{ letter_summary }}</span>{% else %}در طراح تنظیم می‌شود{% endif %}</small></span></a>
+  {% endif %}
+</div>
 
 <div class="cert-grid cert-grid--job">
-  <form method="post" action="{% url 'certs:project_settings' job.pk %}" class="panel" novalidate>{% csrf_token %}
+  <form method="post" action="{% url 'certs:project_settings' job.pk %}" class="pubx pub" novalidate>{% csrf_token %}
     <input type="hidden" name="step" value="publish"><input type="hidden" name="next" value="{% url 'certs:step' job.pk 'publish' %}">
-    <div class="panel__head"><h2>تنظیمات صدور</h2></div>
-    <div class="two-col cert-fields">{% for f in form %}{% if f.name == 'title' or f.name == 'description' or f.name == 'issuer_name' or f.name == 'issue_date' or f.name == 'letter_mode' or f.name == 'letter_number' or f.name == 'letter_serial' or f.name == 'letter_serial_increment' %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
-    {% if pv %}<p class="muted">شمارهٔ گواهی خودکار است (پیشوند از سال شمسی + عدد ترتیبی). نمونه: <b class="ltr">{{ pv.serial }}</b>{% if pv_letter %} · شمارهٔ نامه: <b class="ltr">{{ pv_letter }}</b>{% endif %} — شمارهٔ هر گواهی هنگام فعال‌سازی ثبت می‌شود و دیگر تغییر نمی‌کند.</p>{% endif %}
-    <div class="form-actions"><button class="btn btn--ghost" type="submit"><svg class="ico"><use href="#d-save"/></svg>ذخیرهٔ تنظیمات</button></div>
 
-    <div class="panel__head"><h2>فعال‌سازی و انتشار</h2></div>
+    <section class="panel pubx-card">
+      <h2 class="pubx-h"><span class="pubx-h__n">۱</span>مشخصات گواهی</h2>
+      <div class="two-col cert-fields">{% for f in form %}{% if f.name == 'title' or f.name == 'issuer_name' or f.name == 'issue_date' %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
+      {% if pv %}<p class="pub-sample">نمونه: شمارهٔ گواهی <b class="ltr">{{ pv.serial }}</b>{% if uses_letter and pv_letter %} · شمارهٔ نامه <b class="ltr">{{ pv_letter }}</b>{% endif %} <small class="muted">(شمارهٔ گواهی خودکار ساخته می‌شود)</small></p>{% endif %}
+      {% if uses_letter %}
+      <p class="pub-letter">{% if letter_ok %}شمارهٔ نامه در طراح ثبت شده: <b class="ltr">{{ letter_summary }}</b>{% else %}<span class="pub-letter__warn">شمارهٔ نامه هنوز مشخص نشده است.</span>{% endif %}
+        <a href="{% url 'certs:template_design' tpl.pk %}?project={{ job.pk }}">{% if letter_ok %}تغییر در طراح{% else %}تنظیم در طراح{% endif %} ‹</a></p>
+      {% endif %}
+    </section>
+
+    <details class="panel pubx-card pubx-more"{% if form.errors %} open{% endif %}>
+      <summary><span class="pubx-h"><span class="pubx-h__n">۲</span>اطلاعات دوره <em>اختیاری</em></span><span class="pubx-more__hint">مدرس، تاریخ اجرا، مقطع، توضیحات…</span><svg class="ico pubx-more__chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+      <div class="two-col cert-fields">{% for f in form %}{% if f.name == 'description' or f.name in detail_names %}{% include "dashboard/_field.html" %}{% endif %}{% endfor %}</div>
+    </details>
+
     {% if blockers %}
-      <div class="alert alert--warning"><div><b>هنوز نمی‌شود پروژه را فعال کرد:</b><ul>{% for b in groups.data %}<li>{{ b }} <a href="{% url 'certs:step' job.pk 'data' %}">رفع</a></li>{% endfor %}{% for b in groups.template %}<li>{{ b }} <a href="{% url 'certs:step' job.pk 'template' %}">رفع</a></li>{% endfor %}{% for b in groups.issue %}<li>{{ b }}</li>{% endfor %}</ul></div></div>
-      <button class="btn" type="button" disabled>فعال‌سازی و انتشار</button>
-    {% else %}
-      <p><b>{{ n_ok|fa_num }}</b> گواهی صادر می‌شود. با فعال‌سازی، شمارهٔ هر گواهی و شناسهٔ QR آن ثبت می‌شود، قالب و فهرست افراد قفل می‌شود و لینک دریافت برای افراد باز می‌شود. (تنظیمات بالا هم همین‌جا ذخیره می‌شود.)</p>
-      <button class="btn" type="submit" formaction="{% url 'certs:project_activate' job.pk %}" data-confirm="پروژه فعال می‌شود و قالب و فهرست افراد قفل می‌شود. ادامه می‌دهید؟">فعال‌سازی و انتشار</button>
+    <div class="alert alert--warning pubx-block"><div><b>هنوز نمی‌شود پروژه را فعال کرد:</b><ul>{% for b in groups.data %}<li>{{ b }} <a href="{% url 'certs:step' job.pk 'data' %}">رفع</a></li>{% endfor %}{% for b in groups.template %}<li>{{ b }} <a href="{% url 'certs:step' job.pk 'template' %}">رفع</a></li>{% endfor %}{% for b in groups.issue %}<li>{{ b }}</li>{% endfor %}</ul></div></div>
     {% endif %}
+
+    <div class="pubx-go{% if blockers %} is-wait{% endif %}">
+      <div class="pubx-go__txt">
+        {% if blockers %}<b>هنوز آماده نیست</b><span>پس از رفع موارد بالا می‌توانید فعال کنید.</span>
+        {% else %}<b>همه‌چیز آماده است</b><span>با فعال‌سازی، <b>{{ n_ok|fa_num }}</b> گواهی صادر و لینک دریافت ساخته می‌شود. بعد از آن قالب و فهرست افراد قفل می‌شود.</span>{% endif %}
+      </div>
+      <div class="pubx-go__btns">
+        {% if blockers %}<button class="btn pubx-go__main" type="button" disabled>فعال‌سازی و انتشار</button>
+        {% else %}<button class="btn pubx-go__main" type="submit" formaction="{% url 'certs:project_activate' job.pk %}" data-confirm="پروژه فعال می‌شود و قالب و فهرست افراد قفل می‌شود. ادامه می‌دهید؟">فعال‌سازی و انتشار</button>{% endif %}
+        <button class="btn btn--ghost pubx-go__save" type="submit"><svg class="ico"><use href="#d-save"/></svg>فقط ذخیره</button>
+      </div>
+    </div>
   </form>
 
-  <section class="panel" id="preview">
-    <div class="panel__head"><h2>پیش‌نمایش</h2>{% if pv %}<span class="muted">ردیف {{ pv.n|fa_num }}: {{ pv.name|default:"—" }}</span>{% endif %}</div>
+  <section class="panel pub-prev pubx-prev" id="preview">
+    <div class="panel__head"><h2>پیش‌نمایش گواهی</h2>{% if pv %}<span class="muted">{{ pv.name|default:"—" }}</span>{% endif %}</div>
     {% if pv and tpl %}
     <div class="cert-prev"><img src="{% url 'certs:project_preview' job.pk pv.n %}" alt="پیش‌نمایش گواهی {{ pv.name }}" loading="lazy"></div>
-    <div class="cert-prev__nav">
-      {% if prev_r %}<a class="btn btn--ghost btn--sm" href="?row={{ prev_r.n }}#preview">‹ قبلی</a>{% else %}<span></span>{% endif %}
-      {% if next_r %}<a class="btn btn--ghost btn--sm" href="?row={{ next_r.n }}#preview">بعدی ›</a>{% endif %}
+    <div class="cert-prev__nav pubx-pager">
+      {% if prev_r %}<a class="btn btn--ghost btn--sm" href="?row={{ prev_r.n }}#preview">‹ قبلی</a>{% else %}<span class="btn btn--ghost btn--sm is-off">‹ قبلی</span>{% endif %}
+      <span class="pubx-pager__n">ردیف {{ pv.n|fa_num }} از {{ total|fa_num }}</span>
+      {% if next_r %}<a class="btn btn--ghost btn--sm" href="?row={{ next_r.n }}#preview">بعدی ›</a>{% else %}<span class="btn btn--ghost btn--sm is-off">بعدی ›</span>{% endif %}
     </div>
     {% if pv.problems %}<ul class="cert-problems">{% for p in pv.problems %}<li class="cert-p cert-p--{{ p.l }}">{{ p.m }}</li>{% endfor %}</ul>{% endif %}
     {% else %}<p class="empty">ردیفی برای پیش‌نمایش نیست.</p>{% endif %}
   </section>
 </div>
 
-<div class="wz-nav"><a class="btn btn--ghost" href="{% url 'certs:home' %}">ذخیره و خروج</a><a class="btn btn--ghost" href="{% url 'certs:step' job.pk 'template' %}">مرحلهٔ قبل: قالب و امضا</a></div>
+<div class="wz-nav"><a class="btn btn--ghost" href="{% url 'certs:step' job.pk 'template' %}">‹ مرحلهٔ قبل: قالب و امضا</a><a class="btn btn--ghost" href="{% url 'certs:home' %}">ذخیره و خروج</a></div>
 {% endblock %}

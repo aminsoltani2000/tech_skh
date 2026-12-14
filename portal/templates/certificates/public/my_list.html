@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static core_tags %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/cert-public.css' %}?v=2">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/cert-public.css' %}?v=8">{% endblock %}
 {% block main %}
 <section class="page-head"><div class="wrap"><h1>گواهی‌های من</h1><p class="muted">{{ name }}</p></div></section>
 <section class="section"><div class="wrap">
@@ -24,7 +24,7 @@
       {% endif %}
       <div class="cm-item__body">
         <h2>{{ it.project.title }}</h2>
-        <div class="cm-chips"><span class="cm-chip">شمارهٔ <span class="ltr">{{ it.cert.serial|fa_digits }}</span></span>{% if it.date %}<span class="cm-chip">{{ it.date|fa_digits }}</span>{% endif %}</div>
+        {% if it.date %}<div class="cm-chips"><span class="cm-chip">{{ it.date|fa_digits }}</span></div>{% endif %}
         {% if it.cert.is_valid %}
         <div class="cm-item__actions">
           <a class="btn btn--sm cm-pill" href="{% url 'certificates:my_detail' it.cert.verify_id %}"><svg class="ico" aria-hidden="true"><use href="#i-eye"/></svg>مشاهده</a>

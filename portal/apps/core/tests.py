@@ -92,7 +92,7 @@ class AttachmentTests(TestCase):
             a.full_clean()
 
     def test_pdf_ok_and_video_host_allowlist(self):
-        self._att(kind=AttachmentKind.FILE, file=SimpleUploadedFile("a.pdf", b"%PDF-1.4")).full_clean()
+        self._att(kind=AttachmentKind.FILE, file=SimpleUploadedFile("a.pdf", b"%PDF-1.4\n%%EOF")).full_clean()
         bad = self._att(kind=AttachmentKind.VIDEO, external_url="https://evil.example/v.mp4")
         with self.assertRaises(ValidationError):
             bad.full_clean()

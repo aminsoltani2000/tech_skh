@@ -216,7 +216,7 @@ class ContentCheckTests(V10Base):
     def test_fake_pdf_and_video_rejected_real_signatures_accepted(self):
         self.assertEqual(self.post_att(kind="file", file=SimpleUploadedFile("a.pdf", b"hello world", "application/pdf")).status_code, 400)
         self.assertEqual(self.post_att(kind="video", file=SimpleUploadedFile("a.mp4", b"hello world hello", "video/mp4")).status_code, 400)
-        self.assertEqual(self.post_att(kind="file", file=SimpleUploadedFile("ok.pdf", b"%PDF-1.4\n...", "application/pdf")).status_code, 302)
+        self.assertEqual(self.post_att(kind="file", file=SimpleUploadedFile("ok.pdf", b"%PDF-1.4\n%%EOF", "application/pdf")).status_code, 302)
         self.assertEqual(self.post_att(kind="video", file=SimpleUploadedFile("ok.mp4", b"\x00\x00\x00\x18ftypmp42" + b"0" * 64, "video/mp4")).status_code, 302)
         self.assertEqual(self.post_att(kind="video", file=SimpleUploadedFile("ok.webm", b"\x1a\x45\xdf\xa3" + b"0" * 64, "video/webm")).status_code, 302)
 

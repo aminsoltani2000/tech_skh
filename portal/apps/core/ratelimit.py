@@ -47,3 +47,8 @@ def ratelimit(scope, limit, window, methods=("POST",)):
         return wrapper
 
     return decorator
+
+
+def peek(scope, ident):
+    """تعداد مصرف‌شدهٔ همین کلید در پنجرهٔ جاری، بدون مصرف‌کردن."""
+    return cache.get(f"rl:{scope}:{ident}", 0)

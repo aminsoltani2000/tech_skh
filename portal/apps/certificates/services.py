@@ -31,10 +31,10 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from apps.core.jalali import gregorian_to_jalali
+from apps.core.jalali import gregorian_to_jalali, to_persian_digits
 
 from . import excel, rendering
-from .design import BUILTIN_VARIABLES, external_variables, norm_name, to_ascii_digits
+from .design import BUILTIN_VARIABLES, design_variables, external_variables, norm_name, to_ascii_digits
 from .fonts import make_resolver
 from .models import (Certificate, CertProject, CertStatus, LetterMode, LookupMode, Participant, ProjectStatus, SerialCounter,
                      Signer, Stamp)
@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 
 PREVIEW_WIDTH = 1400
 B_SERIAL, B_DATE, B_TITLE, B_LETTER = "شماره گواهی", "تاریخ صدور", "عنوان گواهی", "شماره نامه"
+B_INSTRUCTOR, B_EXEC, B_LEVEL, B_SCOPE = "آموزش‌دهنده", "تاریخ اجرا", "مقطع آموزشی", "نوع دوره"
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{20,40}$")
 SAMPLE_NAME = "نام نمونه"
 
@@ -318,7 +319,7 @@ class Job:
         project = CertProject.objects.create(
             owner=user, title=(title or (template.title if template else "پروژهٔ جدید"))[:200], description=description, template=template,
             sheet=sheet, columns=list(columns), name_pattern=excel.guess_name_pattern(columns),
-            issue_date=timezone.localdate(), national_col=nat_col, personnel_col=per_col,
+            national_col=nat_col, personnel_col=per_col,
             status=ProjectStatus.CONFIGURING,
         )
         job = cls(project)
@@ -372,7 +373,7 @@ class Job:
     columns = property(lambda self: self.project.columns or [])
     sheet = property(lambda self: self.project.sheet)
     name_pattern = property(lambda self: self.project.name_pattern)
-    issue_date = property(lambda self: self.project.issue_date)
+    issue_date = property(lambda self: self.project.issue_date or timezone.localdate())   # خالی = تاریخ روز (هنگام فعال‌سازی ثبت می‌شود)
     letter_mode = property(lambda self: self.project.letter_mode)
     letter_number = property(lambda self: self.project.letter_number)
     letter_serial = property(lambda self: self.project.letter_serial)
@@ -539,6 +540,38 @@ class Job:
     def participant(self, n: int):
         return next((p for p in self.participants() if p.row_no == n), None)
 
+    # ── شمارهٔ نامه (در طراح قالب تنظیم می‌شود) ──
+    @property
+    def uses_letter(self) -> bool:
+        """قالب انتخاب‌شده متغیر {شماره نامه} را چاپ می‌کند؟"""
+        tpl = self.template
+        if tpl is None:
+            return False
+        key = norm_name(B_LETTER)
+        return any(norm_name(v) == key for v in design_variables(tpl.design))
+
+    @property
+    def letter_configured(self) -> bool:
+        """شمارهٔ نامه در طراح مشخص شده است؟ (حالت «همان شمارهٔ گواهی» همیشه آماده است)"""
+        p = self.project
+        if p.letter_mode == LetterMode.SERIAL:
+            return True
+        if p.letter_mode == LetterMode.COLUMN:
+            return bool(p.letter_number and p.letter_number in self.columns)
+        return bool((p.letter_number or "").strip() or (p.letter_serial or "").strip())
+
+    def letter_summary(self) -> str:
+        """توضیح کوتاه تنظیم فعلی شمارهٔ نامه برای نمایش در مرحلهٔ انتشار (فقط خواندنی)."""
+        p = self.project
+        if p.letter_mode == LetterMode.SERIAL:
+            return "همان شمارهٔ خودکار گواهی"
+        if p.letter_mode == LetterMode.COLUMN:
+            return f"از ستون «{p.letter_number}» فایل اکسل" if p.letter_number else ""
+        first = letter_text(p.letter_number, p.letter_serial)
+        if first and p.letter_serial and p.letter_serial_increment:
+            return f"{first} (سریال برای هر گواهی یکی زیاد می‌شود)"
+        return first
+
     def blocker_groups(self) -> dict:
         """موانع صدور به‌تفکیک مرحله: data (مرحلهٔ ۲)، template (مرحلهٔ ۳)، issue (مرحلهٔ ۴)."""
         tpl = self.template
@@ -570,6 +603,8 @@ class Job:
             mids = tpl.stamp_ids
             if mids and Stamp.objects.filter(pk__in=mids, is_active=True).count() != len(mids):
                 tp.append("یکی از مهر و نشان‌های قالب غیرفعال یا حذف شده است.")
+            if self.uses_letter and not self.letter_configured:
+                tp.append("شمارهٔ نامه مشخص نشده است؛ در طراح قالب، کشوی «شماره» را پر کنید.")
         if not self.issue_date:
             issue.append("تاریخ صدور را مشخص کنید.")
         return {"data": data, "template": tp, "issue": issue}
@@ -641,6 +676,9 @@ def activate(job: Job):
         raise ActivationError(" ".join(problems))
     todo = [r for r in job.included_rows() if not r.issued]
     parts = {p.row_no: p for p in job.participants()}
+    if not project.issue_date:                  # تاریخ صدور خودکار: روز فعال‌سازی (مدیر هم می‌تواند دستی بگذارد)
+        project.issue_date = timezone.localdate()
+        project.save(update_fields=["issue_date", "updated_at"])
     prefix = serial_prefix_for(project.issue_date)
     try:
         with transaction.atomic():
@@ -690,9 +728,21 @@ def letter_value(job: Job, row: Row | None) -> str:
     return letter_text(job.letter_number, getattr(job, "letter_serial", ""))
 
 
+def exec_range_str(project) -> str:
+    """زمان اجرای دوره: «۱۴۰۵/۰۸/۰۱ تا ۱۴۰۵/۰۸/۰۵»، یا فقط یک تاریخ؛ خالی اگر ثبت نشده."""
+    a, b = jalali_str(project.executed_from), jalali_str(project.executed_to)
+    if a and b and a != b:
+        return f"{a} تا {b}"
+    return a or b
+
+
 def row_builtin_values(job: Job, row: Row | None) -> dict:
+    p = job.project
     return {B_SERIAL: (row.serial if row and row.serial else sample_serial(job.issue_date)), B_DATE: jalali_str(job.issue_date),
-            B_TITLE: job.title, B_LETTER: letter_value(job, row)}
+            B_TITLE: job.title, B_LETTER: letter_value(job, row),
+            B_INSTRUCTOR: p.instructor_name, B_EXEC: exec_range_str(p),
+            B_LEVEL: p.get_edu_level_display() if p.edu_level else "",
+            B_SCOPE: p.get_course_scope_display() if p.course_scope else ""}
 
 
 def token_for(job: Job, row: Row | None) -> str:
@@ -804,13 +854,33 @@ def find_portal_certificates(raw) -> list:
     return out[:PORTAL_MAX_CERTS]
 
 
-def portal_filename(project, serial: str, fmt: str, used=None) -> str:
-    """نام فایل = عنوان دوره/پروژه؛ اگر دو گواهی هم‌عنوان بودند، شمارهٔ گواهی به نام اضافه می‌شود."""
-    base = safe_filename(project.title, 80)
+FILE_SEP = " ـ "      # کشیده (ـ) بین بخش‌های نام فایل: «عنوان دوره ـ نام فرد ـ سال»
+
+
+def cert_year(cert) -> str:
+    """سال شمسی صدور (با ارقام فارسی): از تاریخ صدور پروژه، وگرنه از زمان ثبت گواهی."""
+    d = cert.project.issue_date
+    if not d and cert.issued_at:
+        d = timezone.localtime(cert.issued_at).date()
+    return to_persian_digits(gregorian_to_jalali(d.year, d.month, d.day)[0]) if d else ""
+
+
+def cert_file_base(cert) -> str:
+    """نام فایل (بدون پسوند) و عنوان چاپ: «دورهٔ هوش مصنوعی ـ امین سلطانی ـ ۱۴۰۵»."""
+    name = str(getattr(cert.participant, "name", "") or "").strip()
+    parts = [safe_filename(cert.project.title, 70), safe_filename(name, 50) if name else "", cert_year(cert)]
+    return FILE_SEP.join(p for p in parts if p)
+
+
+def portal_filename(cert, fmt: str, used=None) -> str:
+    """نام فایل دانلود: «عنوان دوره ـ نام فرد ـ سال». اگر در یک ZIP دو فایل هم‌نام شد، شمارهٔ ترتیبی اضافه می‌شود."""
+    base = cert_file_base(cert)
     name = f"{base}.{fmt}"
     if used is not None:
-        if name in used:
-            name = f"{base} ({safe_filename(serial, 30)}).{fmt}"
+        n = 2
+        while name in used:
+            name = f"{base} ({to_persian_digits(n)}).{fmt}"
+            n += 1
         used.add(name)
     return name
 
@@ -833,6 +903,6 @@ def build_portal_zip(certs, fmt: str, request=None):
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as zf:        # PDF/PNG خودش فشرده است
         for cert in certs:
             data, _ = portal_bytes(cert, fmt, request)
-            zf.writestr(portal_filename(cert.project, cert.serial, fmt, used), data)
+            zf.writestr(portal_filename(cert, fmt, used), data)
     tmp.seek(0)
     return tmp

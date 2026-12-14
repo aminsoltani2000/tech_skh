@@ -40,7 +40,7 @@ def _looks_ok(kind, ext, head):
         return head[4:8] in _MP4_ATOMS  # m4a
     if kind == "file":
         if ext == "pdf":
-            return head.lstrip()[:5] == b"%PDF-" or head[:5] == b"%PDF-"
+            return head.lstrip()[:5] == b"%PDF-"
         if ext in ("docx", "xlsx", "pptx", "zip"):
             return head[:2] == b"PK"
         if ext in ("doc", "xls", "ppt"):
@@ -54,28 +54,80 @@ def _looks_ok(kind, ext, head):
     return True
 
 
-def check_content(kind, ext, f):
-    """تصویر با Pillow باز می‌شود؛ فیلم/صوت/PDF/آفیس/آرشیو با امضای ابتدای فایل سنجیده می‌شود."""
-    if kind == "image":
-        from PIL import Image
+_MAX_GIF_FRAMES = 500
+_TRUNCATED = "فایل ناقص یا خراب است (احتمالاً بارگذاری نیمه‌کاره قطع شده)؛ دوباره بارگذاری کنید."
 
+
+def _tail(f, n=2048):
+    try:
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(max(0, size - n))
+        data = f.read(n)
+        f.seek(0)
+        return data if isinstance(data, bytes) else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _is_whole_zip(f):
+    """ساختار zip (دایرکتوری مرکزی در انتهای فایل) سالم باشد؛ فایل بریده‌شده این را ندارد. محتوا باز نمی‌شود (ضد zip-bomb)."""
+    import zipfile
+
+    try:
+        f.seek(0)
+        with zipfile.ZipFile(f) as z:
+            z.namelist()
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
         try:
             f.seek(0)
-            with Image.open(f) as im:
-                im.verify()
         except Exception:  # noqa: BLE001
-            raise ValidationError("این فایل تصویر معتبری نیست یا خراب است.", code="invalid_image") from None
-        finally:
-            try:
-                f.seek(0)
-            except Exception:  # noqa: BLE001
-                pass
+            pass
+
+
+def _check_image(f):
+    """verify() فقط ساختار را می‌بیند و JPEG/GIF بریده را رد نمی‌کند؛ پس تصویر یک‌بار کامل رمزگشایی می‌شود (سقف حجم و پیکسل از قبل برقرار است)."""
+    from PIL import Image, ImageSequence
+
+    try:
+        f.seek(0)
+        with Image.open(f) as im:
+            im.verify()
+        f.seek(0)
+        with Image.open(f) as im:
+            for i, frame in enumerate(ImageSequence.Iterator(im)):
+                frame.load()
+                if i >= _MAX_GIF_FRAMES:
+                    break
+    except Exception:  # noqa: BLE001
+        raise ValidationError("این فایل تصویر معتبری نیست یا خراب است.", code="invalid_image") from None
+    finally:
+        try:
+            f.seek(0)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def check_content(kind, ext, f):
+    """تصویر کامل رمزگشایی می‌شود؛ فیلم/صوت/PDF/آفیس/آرشیو با امضای ابتدا (و برای PDF و zip، انتهای فایل) سنجیده می‌شود."""
+    if kind == "image":
+        _check_image(f)
         return
     head = _head(f)
     if head is None:
         return
     if not _looks_ok(kind, ext, head):
         raise ValidationError(_BAD_CONTENT, params={"ext": ext}, code="bad_content")
+    if kind == "file":
+        if ext == "pdf":
+            tail = _tail(f)
+            if tail is not None and b"%%EOF" not in tail:
+                raise ValidationError(_TRUNCATED, code="truncated")
+        elif ext in ("docx", "xlsx", "pptx", "zip") and not _is_whole_zip(f):
+            raise ValidationError(_TRUNCATED, code="truncated")
 
 
 @deconstructible

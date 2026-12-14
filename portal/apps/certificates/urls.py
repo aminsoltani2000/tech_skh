@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import captcha, views
 
 app_name = "certificates"
 
@@ -13,6 +13,7 @@ urlpatterns = [
     path("my/thumb/<str:vid>/", views.my_image, {"size": "thumb"}, name="my_thumb"),
     path("my/image/<str:vid>/", views.my_image, {"size": "full"}, name="my_image"),
     path("my/download/<str:vid>/<str:fmt>/", views.my_download, name="my_download"),
+    path("captcha/", captcha.image_view, name="captcha"),
     path("verify/<str:token>/", views.verify, name="verify"),
     path("get/<str:slug>/", views.receipt, name="receipt"),
     path("get/<str:slug>/my/", views.receipt_result, name="receipt_result"),

@@ -130,7 +130,43 @@
     }
     mode.addEventListener('change', sync); sync();
   }
+
+  /* ───── انتخاب قالب: فیلتر دسته‌ها + مودال «کپی قالب» ───── */
+  function initPicker() {
+    var grid = document.getElementById('cp-grid');
+    var pills = document.querySelectorAll('.cp-pill');
+    if (grid && pills.length) {
+      var none = document.getElementById('cp-none');
+      Array.prototype.forEach.call(pills, function (b) {
+        b.addEventListener('click', function () {
+          var f = b.getAttribute('data-filter'), shown = 0;
+          Array.prototype.forEach.call(pills, function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+          Array.prototype.forEach.call(grid.querySelectorAll('.cp-card'), function (c) {
+            var ok = f === 'all' || (f === 'ready' ? c.getAttribute('data-ready') === '1' : c.getAttribute('data-kind') === f);
+            c.hidden = !ok; if (ok) shown++;
+          });
+          if (none) none.hidden = shown > 0;
+        });
+      });
+    }
+    var modal = document.getElementById('cpm'), form = document.getElementById('cpm-form');
+    if (!modal || !form) return;
+    var name = document.getElementById('cpm-name'), lastBtn = null;
+    function close() { modal.hidden = true; document.removeEventListener('keydown', onKey, true); if (lastBtn) lastBtn.focus(); }
+    function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+    Array.prototype.forEach.call(document.querySelectorAll('[data-copy]'), function (btn) {
+      btn.addEventListener('click', function () {
+        lastBtn = btn; form.action = btn.getAttribute('data-copy'); name.textContent = btn.getAttribute('data-title') || '';
+        Array.prototype.forEach.call(form.querySelectorAll('input[type=checkbox]'), function (c) { c.checked = true; });
+        modal.hidden = false; document.addEventListener('keydown', onKey, true);
+        var first = form.querySelector('input[type=checkbox]'); if (first) first.focus();
+      });
+    });
+    Array.prototype.forEach.call(modal.querySelectorAll('[data-cpm-close]'), function (b) { b.addEventListener('click', close); });
+    modal.addEventListener('click', function (e) { if (e.target === modal) close(); });
+  }
   function init() {
+    initPicker();
     Array.prototype.forEach.call(document.querySelectorAll('.content input[type=file]'), enhance);
     watchDesigner();
     initLetterFields();

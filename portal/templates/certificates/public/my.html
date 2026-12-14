@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% load static core_tags %}
-{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/cert-public.css' %}?v=5">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="{% static 'css/certificates.css' %}?v=8"><link rel="stylesheet" href="{% static 'css/cert-public.css' %}?v=8">{% endblock %}
 {% block main %}
 <section class="cm-hero"><div class="wrap">
   <div class="cm-card">
@@ -16,10 +16,13 @@
           <input id="code" name="code" class="ltr" inputmode="numeric" autocomplete="off" maxlength="64" required placeholder="۰۰۰۰۰۰۰۰۰۰">
         </div>
       </div>
+      {% include "certificates/public/_captcha.html" %}
       <button class="btn btn--accent cm-submit" type="submit">نمایش گواهی‌های من <svg class="ico" aria-hidden="true"><use href="#i-arrow"/></svg></button>
     </form>
     <p class="cm-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>اطلاعات شما فقط برای یافتن گواهی استفاده می‌شود و ذخیره نمی‌شود.</span></p>
   </div>
 </div></section>
-<script src="{% static 'js/cert-my.js' %}?v=2" defer></script>
+
+{% include "certificates/public/_issued_list.html" %}
+<script src="{% static 'js/cert-my.js' %}?v=3" defer></script>
 {% endblock %}
