@@ -25,7 +25,7 @@
   {% if seo.jsonld %}{{ seo.jsonld|ld_json }}{% endif %}
   <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
-  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=17">
+  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=19">
   <script>document.documentElement.classList.add("js")</script>
   {% block head_extra %}{% endblock %}
 </head>
@@ -59,9 +59,10 @@
     {% if user.is_authenticated %}
       {% if user.has_dashboard_access %}<a class="btn btn--sm" href="{% url 'dashboard:home' %}">داشبورد</a>{% endif %}
       <form method="post" action="{% url 'accounts:logout' %}" style="margin:0">{% csrf_token %}<button class="btn btn--ghost btn--sm" title="{{ user.username }}">خروج</button></form>
-    {% else %}
+    {% elif SITE.features.user_registration %}
+      {# بیننده‌ها حساب ندارند؛ لینک ورود فقط وقتی ثبت‌نام عمومی روشن است نمایش داده می‌شود (ورود همکاران با نشانی مستقیم) #}
       <a class="btn btn--ghost btn--sm" href="{% url 'accounts:login' %}"><svg class="ico"><use href="#i-user"/></svg> ورود</a>
-      {% if SITE.features.user_registration %}<a class="btn btn--sm" href="{% url 'accounts:register' %}">ثبت‌نام</a>{% endif %}
+      <a class="btn btn--sm" href="{% url 'accounts:register' %}">ثبت‌نام</a>
     {% endif %}
     <button class="theme-switch" type="button" role="switch" aria-checked="false" aria-label="تغییر به تم شب" title="تغییر تم روز / شب" data-theme-toggle>
       <span class="theme-switch__sky" aria-hidden="true">
@@ -122,8 +123,8 @@
   {% if user.is_authenticated %}
     {% if user.has_dashboard_access %}<a href="{% url 'dashboard:home' %}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>داشبورد</span></a>
     {% else %}<form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>خروج</span></button></form>{% endif %}
-  {% else %}<a href="{% url 'accounts:login' %}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>ورود</span></a>{% endif %}
+  {% elif SITE.features.user_registration %}<a href="{% url 'accounts:login' %}" data-tab><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span>ورود</span></a>{% endif %}
 </nav>
 <button class="to-top" type="button" aria-label="رفتن به بالای صفحه" title="رفتن به بالا" hidden><svg class="ico" aria-hidden="true"><use href="#i-top"/></svg></button>
-<script src="{% static 'js/site.js' %}?v=12" defer></script>
+<script src="{% static 'js/site.js' %}?v=14" defer></script>
 </body></html>

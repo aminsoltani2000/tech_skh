@@ -3,7 +3,12 @@ from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import include, path
 
+from apps.core.ratelimit import ratelimit
+
 handler403 = "apps.core.views.errors.permission_denied"
+
+# ورود پنل Django Admin هم مثل ورود سایت محدود شود (۱۰ تلاش در ۱۰ دقیقه برای هر آی‌پی)
+admin.site.login = ratelimit("login", 10, 600)(admin.site.login)
 
 urlpatterns = [
     # آدرس پنل از ADMIN_URL (متغیر محیطی) خوانده می‌شود تا در تولید قابل پنهان‌سازی باشد.

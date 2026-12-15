@@ -472,3 +472,33 @@ form.is-locked .savebar .btn{opacity:.55;pointer-events:none}
 .navgrp>summary .ico{width:20px;height:20px}
 .navgrp__items{gap:5px;margin-top:6px;margin-bottom:10px;margin-inline-start:18px;padding-inline-start:8px}
 .navgrp__items a{font-size:.94rem;padding:10px 12px}
+
+
+/* ───── اصلاح آیکون چشم گذرواژه ─────
+   علت: ورودی dir=ltr است (پایان خطِ آن سمت راست) ولی دکمه با جهت والدِ راست‌به‌چپ سمت چپ می‌نشست،
+   پس متن گذرواژه (که از چپ شروع می‌شود) زیر آیکون می‌رفت. حالا هر دو با جهت فیزیکی تعیین می‌شوند:
+   دکمه سمت راست و فضای خالی ورودی هم سمت راست. */
+.pw input{padding-right:46px!important;padding-left:12px!important}
+.pw button,.auth .pw .pw__t{inset-inline-end:auto;left:auto;right:4px;display:grid;place-items:center;width:36px;height:36px;padding:0}
+.pw input::-ms-reveal,.pw input::-ms-clear{display:none}   /* آیکون چشمِ خودِ مرورگر Edge/IE دوباره نمایش داده نشود */
+
+/* ───── موبایل و تبلت: رفع نیمه‌دیده‌شدن پنل ─────
+   علت اصلی: قاعدهٔ «.dash{grid-template-columns:260px …}» بالاتر، بعد از media query موبایل آمده بود و آن را باطل می‌کرد؛
+   چون سایدبار در موبایل fixed است، محتوا در ستون ۲۶۰ پیکسلی می‌افتاد و تمام‌عرض نمی‌شد. */
+@media (max-width:900px){
+  .dash{grid-template-columns:minmax(0,1fr)}
+  .main,.content{width:100%;max-width:100%;min-width:0}
+  .content{overflow-x:clip}
+  .content img,.content video,.content iframe,.content canvas{max-width:100%;height:auto}
+  .content table:not(.tbl){display:block;max-width:100%;overflow-x:auto}
+  .panel,.card,.editor__cols>*,.grid-2>*,.two-col>*,.kpis>*{min-width:0}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+  .dash-body h1{font-size:1.25rem;overflow-wrap:anywhere}
+  .page-head__actions{width:100%}.page-head__actions .btn{flex:1 1 auto;justify-content:center}
+  .toolbar>*{min-width:0}.toolbar .search-box{flex:1 1 100%;max-width:none;min-width:0}.toolbar select{flex:1 1 140px}
+  .table-wrap{-webkit-overflow-scrolling:touch}
+  .tbl th,.tbl td,.content table:not(.tbl) th,.content table:not(.tbl) td{padding:8px 10px}
+  .tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch}.tabs .tab{white-space:nowrap}
+  .side{width:min(300px,86vw)}
+  .navgrp>summary,.side__nav a{min-height:44px}
+}

@@ -139,13 +139,18 @@
       else if (e.key === "ArrowRight") { go(i - 1); e.preventDefault(); }
     });
     // کشیدن با انگشت
-    var x0 = null;
-    root.addEventListener("pointerdown", function (e) { if (e.pointerType === "touch") x0 = e.clientX; });
+    var x0 = null, y0 = 0, swiped = false;
+    root.addEventListener("pointerdown", function (e) {
+      if (e.pointerType === "touch" && !e.target.closest("button")) { x0 = e.clientX; y0 = e.clientY; swiped = false; }
+    });
     root.addEventListener("pointerup", function (e) {
       if (x0 === null) return;
-      var dx = e.clientX - x0; x0 = null;
-      if (Math.abs(dx) > 50) go(dx > 0 ? i + 1 : i - 1);
+      var dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) { swiped = true; go(dx > 0 ? i + 1 : i - 1); }
     });
+    root.addEventListener("pointercancel", function () { x0 = null; });
+    // بعد از کشیدن با انگشت، لمس به‌عنوان کلیک روی لینک زیرِ انگشت حساب نشود
+    root.addEventListener("click", function (e) { if (swiped) { e.preventDefault(); e.stopPropagation(); swiped = false; } }, true);
     go(0);
   }
 
@@ -299,17 +304,18 @@
       new IntersectionObserver(function (e) { offscreen = !e[0].isIntersecting; schedule(); }, { threshold: 0.2 }).observe(root);
     }
     root.addEventListener("keydown", function (e) {
-      if (e.key === "ArrowRight") { go(cur + 1); e.preventDefault(); }
-      else if (e.key === "ArrowLeft") { go(cur - 1); e.preventDefault(); }
+      if (e.key === "ArrowLeft") { go(cur + 1); e.preventDefault(); }
+      else if (e.key === "ArrowRight") { go(cur - 1); e.preventDefault(); }
     });
-    var x0 = null;
-    stage.addEventListener("pointerdown", function (e) { if (e.pointerType === "touch") x0 = e.clientX; });
+    var x0 = null, y0 = 0, swiped = false;
+    stage.addEventListener("pointerdown", function (e) { if (e.pointerType === "touch") { x0 = e.clientX; y0 = e.clientY; swiped = false; } });
     stage.addEventListener("pointerup", function (e) {
       if (x0 === null) return;
-      var dx = e.clientX - x0; x0 = null;
-      if (Math.abs(dx) > 50) go(dx > 0 ? cur + 1 : cur - 1);
+      var dx = e.clientX - x0, dy = e.clientY - y0; x0 = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.2) { swiped = true; go(dx > 0 ? cur + 1 : cur - 1); }
     });
     stage.addEventListener("pointercancel", function () { x0 = null; });
+    stage.addEventListener("click", function (e) { if (swiped) { e.preventDefault(); e.stopPropagation(); swiped = false; } }, true);
     // کج‌شدن ملایم کارت وسط با ماوس (فقط وقتی کارت‌ها ساکن‌اند)
     if (!reduce && window.matchMedia("(hover: hover)").matches) {
       stage.addEventListener("mousemove", function (e) {

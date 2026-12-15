@@ -16,7 +16,7 @@
   {% if show_answers %}
     {% if question.answer %}<h2>پاسخ</h2><div>{{ question.answer|safe }}</div>{% endif %}
   {% elif question.answer or question.option_list %}
-    <p class="muted"><a href="{% url 'accounts:login' %}?next={{ request.path }}">برای دیدن پاسخ وارد شوید.</a></p>
+    {% if SITE.features.user_registration %}<p class="muted"><a href="{% url 'accounts:login' %}?next={{ request.path }}">برای دیدن پاسخ وارد شوید.</a></p>{% endif %}
   {% endif %}
   {% if question.tags.all %}<p>{% for t in question.tags.all %}<span class="card">{{ t.name }}</span> {% endfor %}</p>{% endif %}
 </article>

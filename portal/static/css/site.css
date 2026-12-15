@@ -823,3 +823,28 @@ html[data-theme="dark"] .preview-bar{background:#3a2c12;color:#f0b95a}
   html:not([data-theme="dark"]) .main-nav .sub a{font-size:.9rem;font-weight:500;border-bottom:0;padding:10px 12px}
   html:not([data-theme="dark"]) .main-nav .sub li.sub-sep{border-top:1px solid var(--line);margin-top:4px;padding-top:4px}
 }
+
+
+/* ───── موبایل: دکمهٔ جابه‌جایی کاروسل‌ها (دو دایرهٔ کوچک با پیکان) ───── */
+@media (max-width:820px){
+  /* کاروسل وبینارها: دکمه‌ها قبلاً مخفی بودند؛ حالا دو دایرهٔ کوچک دو طرفِ نوار نقطه‌ها */
+  .cf.is-js .cf__nav{display:grid;top:auto;bottom:9px;transform:none;width:34px;height:34px;
+    background:rgba(255,255,255,.22);box-shadow:0 2px 8px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.4)}
+  .cf.is-js .cf__nav .ico{width:18px;height:18px}
+  .cf.is-js .cf__nav:active{background:#fff;color:var(--primary-dark)}
+  .cf.is-js .cf__nav--prev{inset-inline-end:8px}.cf.is-js .cf__nav--next{inset-inline-start:8px}
+  /* بنر صفحهٔ اصلی: دایرهٔ کوچک‌تر، همیشه پیدا */
+  .slider__nav,body.home .slider__nav{width:34px;height:34px;border-radius:50%;opacity:1;background:rgba(255,255,255,.88);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  .slider__nav .ico{width:18px;height:18px}
+  .slider__nav--prev{inset-inline-start:8px}.slider__nav--next{inset-inline-end:8px}
+}
+
+
+/* ───── لمس: کشیدن افقی با انگشت + دکمه‌های قابل‌لمس ─────
+   touch-action:pan-y یعنی اسکرول عمودی صفحه می‌ماند ولی حرکت افقی به خود کاروسل می‌رسد (قبلاً مرورگر آن را می‌بلعید).
+   نوار پایین کاروسل تمام‌عرض بود و روی دکمه‌ها می‌افتاد و لمس را می‌گرفت؛ حالا فقط اجزای خودش لمس می‌گیرند. */
+.slider,.cf__stage{touch-action:pan-y}
+.cf__bar{pointer-events:none}
+.cf__bar>*{pointer-events:auto}
+.cf__nav,.slider__nav{touch-action:manipulation}
+@media (max-width:820px){.cf.is-js .cf__nav{z-index:90}}
