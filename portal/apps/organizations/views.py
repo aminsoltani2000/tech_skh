@@ -9,7 +9,7 @@ from .models import OrganizationKind
 from .selectors import organization_detail_queryset, public_organizations, section_items
 
 
-@method_decorator(public_cache(300), name="dispatch")
+@method_decorator(public_cache(300, params=()), name="dispatch")
 class OrganizationIndexView(SeoMixin, TemplateView):
     """/organizations/ — مدخل: دبیرخانه‌ها + گروه‌های کیفیت‌بخشی (هر کدام حداکثر ۹ مورد)."""
 

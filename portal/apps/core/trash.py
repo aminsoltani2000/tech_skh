@@ -21,6 +21,7 @@ from django.db import models, transaction
 from django.utils import timezone
 
 from .fields import RichTextField
+from .images import base_name_of_variant, delete_variants
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +132,7 @@ def _delete_quietly(name):
         default_storage.delete(name)
     except Exception:  # noqa: BLE001
         logger.warning("could not delete %s", name, exc_info=True)
+    delete_variants(default_storage, name)
 
 
 # ───────────────────────── فایل‌های بلااستفاده ─────────────────────────
@@ -168,8 +170,11 @@ def find_orphan_media(min_age_hours=24):
                 st = full.stat()
             except OSError:
                 continue
-            if rel not in referenced and st.st_mtime < cutoff:
-                out.append((rel, st.st_size))
+            if rel in referenced or st.st_mtime >= cutoff:
+                continue
+            if base_name_of_variant(rel) in referenced:    # نسخهٔ کوچکِ یک تصویر در حال استفاده، بلااستفاده نیست
+                continue
+            out.append((rel, st.st_size))
     return sorted(out)
 
 

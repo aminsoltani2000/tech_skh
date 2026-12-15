@@ -7,7 +7,7 @@ from apps.core.selectors import get_static_page, site_stats
 from apps.core.seo import keywords_for, site_jsonld
 
 
-@public_cache(60)
+@public_cache(60, params=())
 def home(request):
     """صفحهٔ اصلی؛ همهٔ بخش‌ها از selectorها و با تعداد ثابت Query."""
     from apps.news.selectors import featured_news, latest_news

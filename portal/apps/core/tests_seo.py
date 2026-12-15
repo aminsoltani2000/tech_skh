@@ -57,6 +57,10 @@ class SitemapCoverageTests(BaseTestCase):
         self.assertIn("body", obj.get_deferred_fields())
 
     def test_sitemap_query_count_is_constant(self):
+        # جدول خالی کوئریِ فهرست را اجرا نمی‌کند؛ پس مبنا باید با «حداقل یک ردیف در هر بخش» سنجیده شود
+        # (وگرنه تفاوتِ ۹ و ۱۱ کوئری دیده می‌شود که N+1 نیست).
+        self.news(100)
+        self.webinar(100)
         self.client.get("/sitemap.xml")
         from django.core.cache import cache
         cache.clear()

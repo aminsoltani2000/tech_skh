@@ -2058,3 +2058,140 @@ class FileNameAndEditorTests(Base):
         for cmd in ("justifyRight", "justifyCenter", "justifyLeft", "justifyFull"):   # هر چهار تراز در نوار ابزار
             self.assertIn(cmd, js)
         self.assertIn("setDir('ltr')", js)
+
+
+class RenderGuardTests(Base):
+    """کش پیش‌نمایشِ گواهی‌های صادرشده و سقف رندر هم‌زمان."""
+
+    start = FlowTests.start
+    ready = FlowTests.ready
+
+    def setUp(self):
+        super().setUp()
+        self.allow(self.author)
+        self.signer = self.make_signer()
+        self.tpl = self.make_template(user=self.author, signer=self.signer)
+        pk = self.start()
+        self.ready(pk)
+        self.client.post(reverse("certs:project_activate", args=[pk]))
+        self.project = CertProject.objects.get(pk=pk)
+        self.cert = self.project.certificates.first()
+        self.client.logout()
+
+    def _counting(self):
+        from unittest import mock
+
+        real = rendering.render_certificate
+        calls = []
+
+        def spy(*a, **kw):
+            calls.append(1)
+            return real(*a, **kw)
+
+        return mock.patch.object(services.rendering, "render_certificate", side_effect=spy), calls
+
+    def _row(self):
+        cert = Certificate.objects.select_related("participant", "project__template").get(pk=self.cert.pk)
+        return services.Job(cert.project), services.row_for_participant(cert.participant, cert)
+
+    def test_issued_preview_is_rendered_once_and_served_from_cache(self):
+        job, row = self._row()
+        patcher, calls = self._counting()
+        with patcher:
+            first = services.jpeg_bytes(job, row, None, max_width=560)
+            second = services.jpeg_bytes(job, row, None, max_width=560)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(first, second)
+        self.assertTrue(first.startswith(b"\xff\xd8"))
+
+    def test_cache_key_changes_when_text_template_or_width_changes(self):
+        job, row = self._row()
+        patcher, calls = self._counting()
+        with patcher:
+            services.jpeg_bytes(job, row, None, max_width=560)
+            services.jpeg_bytes(job, row, None, max_width=1400)          # عرض دیگر = کلید دیگر
+            self.assertEqual(len(calls), 2)
+            part = self.cert.participant
+            part.data = {**part.data, "نام": "نام‌دیگر"}
+            part.name = "نام دیگر"
+            part.save()
+            job2, row2 = self._row()
+            services.jpeg_bytes(job2, row2, None, max_width=560)         # متن گواهی عوض شد = رندر تازه
+            self.assertEqual(len(calls), 3)
+            self.tpl.design = [*self.tpl.design, {"id": "t9", "type": "text", "x": .2, "y": .1, "w": .3, "h": .05, "size": .03,
+                                                  "paras": [{"r": [{"t": "افزوده"}]}]}]
+            self.tpl.save()
+            job3, row3 = self._row()
+            services.jpeg_bytes(job3, row3, None, max_width=560)         # طرح قالب عوض شد = رندر تازه
+            self.assertEqual(len(calls), 4)
+
+    def test_full_size_and_non_issued_rows_are_never_cached(self):
+        job, row = self._row()
+        patcher, calls = self._counting()
+        with patcher:
+            services.jpeg_bytes(job, row, None)
+            services.jpeg_bytes(job, row, None)
+            self.assertEqual(len(calls), 2)                              # دانلود/اندازهٔ کامل کش نمی‌شود
+            blank = services.Row(n=1, data=row.data, name=row.name)      # بدون verify_id (پیش‌نمایش طراح)
+            services.jpeg_bytes(job, blank, None, max_width=560)
+            services.jpeg_bytes(job, blank, None, max_width=560)
+            self.assertEqual(len(calls), 4)
+
+    @override_settings(CERT_PREVIEW_CACHE_SECONDS=0)
+    def test_preview_cache_can_be_turned_off(self):
+        job, row = self._row()
+        patcher, calls = self._counting()
+        with patcher:
+            services.jpeg_bytes(job, row, None, max_width=560)
+            services.jpeg_bytes(job, row, None, max_width=560)
+        self.assertEqual(len(calls), 2)
+
+    def test_concurrent_renders_are_capped(self):
+        import threading
+        from types import SimpleNamespace
+        from unittest import mock
+
+        state = {"now": 0, "peak": 0}
+        lock = threading.Lock()
+
+        def fake_render(*a, **kw):
+            with lock:
+                state["now"] += 1
+                state["peak"] = max(state["peak"], state["now"])
+            time.sleep(0.05)
+            with lock:
+                state["now"] -= 1
+            return Image.new("RGB", (4, 4))
+
+        tpl = SimpleNamespace(design=[], signer_ids=set(), stamp_ids=set())
+        job = SimpleNamespace(template=tpl, values_for=lambda data: {})
+        row = SimpleNamespace(data={})
+        with mock.patch.object(services, "_RENDER_SLOTS", threading.BoundedSemaphore(2)), \
+                mock.patch.object(services, "load_background", return_value=None), \
+                mock.patch.object(services, "signer_assets", return_value={}), \
+                mock.patch.object(services, "stamp_assets", return_value={}), \
+                mock.patch.object(services, "make_resolver", return_value=None), \
+                mock.patch.object(services, "row_builtin_values", return_value={}), \
+                mock.patch.object(services, "token_for", return_value="t"), \
+                mock.patch.object(services, "verify_url", return_value="u"), \
+                mock.patch.object(services.rendering, "render_certificate", side_effect=fake_render):
+            threads = [threading.Thread(target=services.render_row, args=(job, row)) for _ in range(8)]
+            [t.start() for t in threads]
+            [t.join() for t in threads]
+        self.assertEqual(state["now"], 0)
+        self.assertLessEqual(state["peak"], 2)
+        self.assertGreaterEqual(state["peak"], 1)
+
+    def test_slot_is_released_when_render_fails(self):
+        import threading
+        from types import SimpleNamespace
+        from unittest import mock
+
+        sem = threading.BoundedSemaphore(1)
+        job = SimpleNamespace(template=SimpleNamespace(design=[], signer_ids=set(), stamp_ids=set()),
+                              values_for=lambda d: {})
+        with mock.patch.object(services, "_RENDER_SLOTS", sem), \
+                mock.patch.object(services, "load_background", side_effect=services.TemplateFileError("x")):
+            with self.assertRaises(services.TemplateFileError):
+                services.render_row(job, SimpleNamespace(data={}))
+        self.assertTrue(sem.acquire(blocking=False))                     # آزاد شده بود

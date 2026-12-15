@@ -174,6 +174,11 @@ CERT_VERIFY_BASE_URL = env("CERT_VERIFY_BASE_URL", default="")
 # «گواهی‌های من» (صفحهٔ سراسری): فرد با کد ملی یا شمارهٔ پرسنلی همهٔ گواهی‌های فعال خود را در همهٔ پروژه‌ها می‌بیند.
 # شمارهٔ پرسنلی ممکن است بین دو پروژهٔ مختلف تکراری باشد؛ اگر می‌خواهید فقط با کد ملی (یکتا در کشور) جست‌وجو شود False کنید.
 CERT_PORTAL_ALLOW_PERSONNEL = env.bool("CERT_PORTAL_ALLOW_PERSONNEL", default=True)
+# حداکثر رندر هم‌زمانِ گواهی در هر پروسس (هر رندر هم‌زمان ≈ ۷۰ مگابایت RAM؛ نخ‌های بیشتر سرعت را بالا نمی‌برند). بقیه صف می‌کشند.
+CERT_MAX_CONCURRENT_RENDERS = env.int("CERT_MAX_CONCURRENT_RENDERS", default=2)
+CERT_RENDER_WAIT_SECONDS = env.int("CERT_RENDER_WAIT_SECONDS", default=60)
+# کش تصویر پیش‌نمایش/بندانگشتیِ گواهی‌های صادرشده (ثانیه؛ ۰ = خاموش). با هر تغییر در متن/قالب/امضا کلید تازه ساخته می‌شود.
+CERT_PREVIEW_CACHE_SECONDS = env.int("CERT_PREVIEW_CACHE_SECONDS", default=600)
 
 # سطل زباله: موارد حذف‌شده بیش از این تعداد روز با `manage.py purge_trash` برای همیشه پاک می‌شوند
 TRASH_PURGE_DAYS = env.int("TRASH_PURGE_DAYS", default=30)

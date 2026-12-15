@@ -180,3 +180,20 @@ def default_og_image(context):
     if not path or request is None or not _static_exists(path):
         return ""
     return request.build_absolute_uri(static(path))
+
+
+@register.simple_tag
+def cover_srcset(fieldfile, sizes="(max-width: 640px) 100vw, (max-width: 1100px) 50vw, 800px"):
+    """
+    ویژگی‌های srcset و sizes برای تصویر شاخص؛ اگر نسخه‌های کوچک (WebP) ساخته شده باشند.
+    `src` همان تصویر اصلی می‌ماند (جایگزین اطمینان‌بخش)؛ اگر نسخه‌ای نبود، خروجی خالی است و صفحه مثل قبل کار می‌کند.
+    """
+    from django.utils.html import escape
+
+    from apps.core.images import VARIANT_WIDTHS, has_variants, variant_name
+
+    name = getattr(fieldfile, "name", "") or ""
+    if not name or not has_variants(fieldfile.storage, name):
+        return ""
+    srcset = ", ".join(f"{fieldfile.storage.url(variant_name(name, w))} {w}w" for w in VARIANT_WIDTHS)
+    return mark_safe(f'srcset="{escape(srcset)}" sizes="{escape(sizes)}"')

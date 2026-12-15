@@ -3,6 +3,7 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from .images import delete_variants
 from .models import PublishStatus, ViewDaily
 
 
@@ -66,6 +67,7 @@ def _discard_new_files(form, formsets):
             if ff and getattr(ff, "_committed", False) and ff.name:
                 try:
                     ff.storage.delete(ff.name)
+                    delete_variants(ff.storage, ff.name)
                 except Exception:  # noqa: BLE001
                     log.warning("حذف فایل یتیم ممکن نشد: %s", ff.name)
 

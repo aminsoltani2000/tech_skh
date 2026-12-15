@@ -37,7 +37,7 @@
     <ul class="hot">
       {% for n in featured_news %}
       <li>
-        {% if n.cover_image %}<img class="hot__thumb" src="{{ n.cover_image.url }}" alt="" width="68" height="52" loading="lazy">{% else %}<span class="hot__thumb"></span>{% endif %}
+        {% if n.cover_image %}<img class="hot__thumb" src="{{ n.cover_image.url }}" {% cover_srcset n.cover_image "68px" %} alt="" width="68" height="52" loading="lazy">{% else %}<span class="hot__thumb"></span>{% endif %}
         <div><a href="{{ n.get_absolute_url }}">{{ n.title }}</a><small>{{ n.published_at|jdate }}</small></div>
       </li>
       {% empty %}<li class="muted">خبر مهمی ثبت نشده است.</li>{% endfor %}
@@ -92,7 +92,7 @@
         <article class="cf-slide" data-slide role="group" aria-roledescription="اسلاید" aria-label="{{ forloop.counter }} از {{ upcoming_webinars|length }}">
           <div class="cf-card">
             <div class="cf-card__media">
-              {% if w.cover_image %}<img src="{{ w.cover_image.url }}" alt="" width="720" height="540"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">{% else %}<span class="cf-card__ph"><svg class="ico"><use href="#i-video"/></svg></span>{% endif %}
+              {% if w.cover_image %}<img src="{{ w.cover_image.url }}" {% cover_srcset w.cover_image "(max-width: 640px) 100vw, 720px" %} alt="" width="720" height="540"{% if not forloop.first %} loading="lazy"{% endif %} decoding="async">{% else %}<span class="cf-card__ph"><svg class="ico"><use href="#i-video"/></svg></span>{% endif %}
               <div class="cf-date"><b>{{ w.starts_at|jday }}</b><span>{{ w.starts_at|jmonth }}</span></div>
               {% if w.phase.value == "live" %}<span class="cf-live"><i class="dot-live"></i> در حال برگزاری</span>{% endif %}
             </div>

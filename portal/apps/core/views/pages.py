@@ -9,7 +9,7 @@ from apps.core.selectors import get_static_page, site_stats
 from apps.core.views.public import SeoMixin
 
 
-@method_decorator(public_cache(300), name="dispatch")
+@method_decorator(public_cache(300, params=()), name="dispatch")
 class AboutView(SeoMixin, TemplateView):
     """/about/ — متن از «صفحهٔ ثابت about» (قابل‌ویرایش در داشبورد)؛ در نبودش از site_config."""
 
@@ -34,7 +34,7 @@ class AboutView(SeoMixin, TemplateView):
         return ctx
 
 
-@method_decorator(public_cache(300), name="dispatch")
+@method_decorator(public_cache(300, params=()), name="dispatch")
 class StaticPageView(SeoMixin, TemplateView):
     template_name = "core/page.html"
 

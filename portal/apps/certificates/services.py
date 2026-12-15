@@ -25,6 +25,7 @@ from collections import Counter, OrderedDict
 from dataclasses import dataclass, field
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Q
 from django.urls import reverse
@@ -750,15 +751,58 @@ def token_for(job: Job, row: Row | None) -> str:
     return row.verify_id if row is not None and row.verify_id else PREVIEW_TOKEN
 
 
+# ساخت تصویر گواهی CPU و RAM سنگینی دارد (۶۰ تا ۱۲۰ms و حدود ۷۰ مگابایت برای هر رندر هم‌زمان). نخ‌های بیشتر سرعت را بالا
+# نمی‌برند ولی حافظه را چند برابر می‌کنند؛ پس تعداد رندرِ هم‌زمان در هر پروسس محدود است و بقیه چند لحظه صف می‌کشند.
+_RENDER_SLOTS = threading.BoundedSemaphore(max(1, int(getattr(settings, "CERT_MAX_CONCURRENT_RENDERS", 2))))
+_RENDER_WAIT = float(getattr(settings, "CERT_RENDER_WAIT_SECONDS", 60))
+
+
 def render_row(job: Job, row: Row, request=None, max_width=None) -> Image.Image:
-    tpl = job.template
-    bg = load_background(tpl)
-    values = job.values_for(row.data)
-    values.update(row_builtin_values(job, row))
-    return rendering.render_certificate(
-        bg, tpl.design or [], values, make_resolver(), signer_assets(tpl.signer_ids),
-        verify_url(token_for(job, row), request), max_width=max_width, stamps=stamp_assets(tpl.stamp_ids),
-    )
+    acquired = _RENDER_SLOTS.acquire(timeout=_RENDER_WAIT)
+    if not acquired:      # نباید پیش بیاید؛ اگر آمد، به‌جای خطا بدون سقف ادامه می‌دهیم (دسترس‌پذیری مهم‌تر از حافظه است)
+        logger.warning("certificate render slot wait timed out; rendering without a slot")
+    try:
+        tpl = job.template
+        bg = load_background(tpl)
+        values = job.values_for(row.data)
+        values.update(row_builtin_values(job, row))
+        return rendering.render_certificate(
+            bg, tpl.design or [], values, make_resolver(), signer_assets(tpl.signer_ids),
+            verify_url(token_for(job, row), request), max_width=max_width, stamps=stamp_assets(tpl.stamp_ids),
+        )
+    finally:
+        if acquired:
+            _RENDER_SLOTS.release()
+
+
+# ───────────────────────── کش پیش‌نمایش گواهی‌های صادرشده ─────────────────────────
+# فقط تصویر کوچک/پیش‌نمایش (نه دانلود PNG/PDF) و فقط برای گواهی صادرشده. کلید، اثر انگشتِ همهٔ ورودی‌های رندر است
+# (متن‌ها، طرح و پس‌زمینهٔ قالب، امضا و مهر، نشانی QR و عرض)؛ پس با هر تغییری خودبه‌خود کلید تازه می‌سازد.
+PREVIEW_CACHE_VERSION = 1
+
+
+def _preview_cache_key(job: Job, row: Row, request, max_width):
+    ttl = int(getattr(settings, "CERT_PREVIEW_CACHE_SECONDS", 600))
+    if ttl <= 0 or not max_width or not row.verify_id:
+        return None, 0
+    try:
+        tpl = job.template
+        values = job.values_for(row.data)
+        values.update(row_builtin_values(job, row))
+        signer_ids = [i for i in tpl.signer_ids if i]
+        stamp_ids = [i for i in tpl.stamp_ids if i]
+        signers = list(Signer.objects.filter(pk__in=signer_ids).order_by("pk")
+                       .values_list("pk", "name", "title", "signature", "updated_at"))
+        stamps = list(Stamp.objects.filter(pk__in=stamp_ids).order_by("pk").values_list("pk", "image", "updated_at"))
+        payload = json.dumps(
+            [PREVIEW_CACHE_VERSION, tpl.pk, tpl.updated_at, tpl.background.name, tpl.design, values, signers, stamps,
+             verify_url(token_for(job, row), request), max_width],
+            default=str, sort_keys=True, ensure_ascii=False,
+        )
+        return "certprev:" + hashlib.sha256(payload.encode()).hexdigest(), ttl
+    except Exception:  # noqa: BLE001 — کش اختیاری است؛ هر مشکلی یعنی بدون کش رندر کن
+        logger.warning("certificate preview cache key failed", exc_info=True)
+        return None, 0
 
 
 def row_for_participant(part: Participant, cert: Certificate | None) -> Row:
@@ -768,10 +812,18 @@ def row_for_participant(part: Participant, cert: Certificate | None) -> Row:
 
 
 def jpeg_bytes(job: Job, row: Row, request=None, max_width=None) -> bytes:
+    key, ttl = _preview_cache_key(job, row, request, max_width)
+    if key:
+        hit = cache.get(key)
+        if hit is not None:
+            return hit
     img = render_row(job, row, request, max_width)
     buf = io.BytesIO()
     img.save(buf, format="JPEG", quality=92 if not max_width else 85, subsampling=0)
-    return buf.getvalue()
+    data = buf.getvalue()
+    if key:
+        cache.set(key, data, ttl)
+    return data
 
 
 def png_bytes(job: Job, row: Row, request=None, max_width=None) -> bytes:

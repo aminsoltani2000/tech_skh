@@ -8,7 +8,7 @@
 import logging
 
 from django.db import models, transaction
-from django.db.models.signals import post_delete, pre_save
+from django.db.models.signals import post_delete, post_save, pre_save
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,9 @@ def _safe_delete(storage, name):
         storage.delete(name)
     except Exception:  # noqa: BLE001 — پاک‌سازی نباید درخواست را بشکند
         logger.warning("could not delete media file %s", name, exc_info=True)
+    from .images import delete_variants
+
+    delete_variants(storage, name)   # نسخه‌های کوچک تصویر (اگر بود)
 
 
 def _delete_after_commit(storage, name):
@@ -50,6 +53,18 @@ def delete_files_of_deleted(sender, instance, **kwargs):
             _delete_after_commit(f.storage, f.name)
 
 
+def build_cover_variants(sender, instance, raw=False, update_fields=None, **kwargs):
+    """بعد از ذخیرهٔ موفق، نسخه‌های کوچک تصویر شاخص ساخته می‌شود (فقط اگر تصویر تازه یا نسخه‌ها ناقص باشد)."""
+    if raw or (update_fields is not None and "cover_image" not in update_fields):
+        return
+    f = getattr(instance, "cover_image", None)
+    if not f or not f.name:
+        return
+    from .images import ensure_variants
+
+    transaction.on_commit(lambda: ensure_variants(f))
+
+
 def connect_file_cleanup():
     from django.apps import apps
 
@@ -60,6 +75,8 @@ def connect_file_cleanup():
         FILE_FIELDS[model] = names
         pre_save.connect(delete_replaced_files, sender=model, dispatch_uid=f"file_replace_{model._meta.label}")
         post_delete.connect(delete_files_of_deleted, sender=model, dispatch_uid=f"file_delete_{model._meta.label}")
+        if "cover_image" in names:
+            post_save.connect(build_cover_variants, sender=model, dispatch_uid=f"cover_variants_{model._meta.label}")
 
 
 # ───── ابطال خودکار کش عمومی با هر تغییر در محتوا ─────
@@ -68,8 +85,6 @@ _SKIP = {"ViewDaily", "ContactMessage", "SlugRedirect", "Session", "LogEntry", "
 
 def connect_cache_invalidation():
     from django.apps import apps
-    from django.db.models.signals import post_save
-
     from .cache import bump_version
 
     for model in apps.get_models():
