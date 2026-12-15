@@ -11,7 +11,7 @@
   <script>(function(){try{var t=localStorage.getItem("theme");if(t!=="dark"&&t!=="light")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);if(t==="dark"){var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content","#0f1b24")}}catch(e){}})()</script>
   {% if seo.robots %}<meta name="robots" content="{{ seo.robots }}">{% endif %}
   {% if seo.canonical %}<link rel="canonical" href="{{ seo.canonical }}">{% endif %}
-  <link rel="icon" href="{% static SITE.assets.favicon %}" type="image/svg+xml">
+  {% include "core/_favicon.html" %}
   <meta property="og:site_name" content="{{ SITE.identity.short_name }}">
   <meta property="og:locale" content="fa_IR">
   <meta property="og:title" content="{% if seo.title %}{{ seo.title }}{% else %}{{ SITE.identity.name }}{% endif %}">
@@ -25,7 +25,7 @@
   {% if seo.jsonld %}{{ seo.jsonld|ld_json }}{% endif %}
   <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
-  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=19">
+  <link rel="stylesheet" href="{% static 'css/site.css' %}?v=21">
   <script>document.documentElement.classList.add("js")</script>
   {% block head_extra %}{% endblock %}
 </head>

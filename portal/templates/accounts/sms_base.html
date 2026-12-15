@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>{% block title %}ورود با پیامک{% endblock %} — {{ SITE.identity.short_name }}</title>
-  <link rel="icon" href="{% static SITE.assets.favicon %}" type="image/svg+xml">
+  {% include "core/_favicon.html" %}
   <link rel="preload" href="{% static 'fonts/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <style>:root{--primary:{{ SITE.theme.primary }};--primary-dark:{{ SITE.theme.primary_dark }};--accent:{{ SITE.theme.accent }}}</style>
   <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=4">
