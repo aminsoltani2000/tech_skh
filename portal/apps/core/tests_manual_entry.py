@@ -64,6 +64,60 @@ class WebinarInstructorTests(BaseTestCase):
         self.assertEqual(self.post([{}]).status_code, 302)
         self.assertFalse(WebinarParticipant.objects.exists())
 
+    def test_blank_row_with_default_order_zero_is_ignored(self):
+        """مرورگر برای ردیف دست‌نخورده order=0 می‌فرستد (مقدار پیش‌فرض کادر)."""
+        self.assertEqual(self.post([{"order": "0"}]).status_code, 302)
+        self.assertFalse(WebinarParticipant.objects.exists())
+
+    def test_blank_row_with_cleared_order_does_not_block_other_rows(self):
+        p = self.person(1)
+        resp = self.post([{"person": p.pk, "order": "0"}, {"order": ""}, {"order": ""}])
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(WebinarParticipant.objects.get().person, p)
+
+    def test_row_with_only_a_typed_order_is_still_error(self):
+        """عدد ترتیب بدون هیچ فردی یعنی ردیف ناقص است، نه ردیف خالی."""
+        self.assertEqual(self.post([{"order": "5"}]).status_code, 400)
+        self.assertFalse(WebinarParticipant.objects.exists())
+
+    def test_saved_participant_order_change_is_kept(self):
+        """ردیف ذخیره‌شده: تغییرِ فقط «ترتیب» باید ذخیره شود (has_changed نباید آن را نادیده بگیرد)."""
+        w = self.webinar(0)
+        p = self.person(2)
+        wp = WebinarParticipant.objects.create(webinar=w, person=p, role="instructor", order=1)
+        self.login(self.admin)
+        data = webinar_data(slug=w.slug, **mgmt("participants", total=1, initial=1))
+        data.update({"participants-0-id": wp.pk, "participants-0-webinar": w.pk, "participants-0-person": p.pk,
+                     "participants-0-first_name": "", "participants-0-last_name": "",
+                     "participants-0-role": "instructor", "participants-0-order": "7"})
+        self.assertEqual(self.client.post(f"/dashboard/webinars/{w.pk}/edit/", data).status_code, 302)
+        wp.refresh_from_db()
+        self.assertEqual(wp.order, 7)
+
+
+class ParticipantFormHasChangedTests(BaseTestCase):
+    """تست واحدِ ParticipantForm.has_changed، بدون عبور از ویوی داشبورد."""
+
+    def form(self, **fields):
+        from apps.webinars.forms import ParticipantForm
+        base = {"person": "", "first_name": "", "last_name": "", "role": "instructor", "order": "0"}
+        return ParticipantForm(data={f"p-{k}": v for k, v in {**base, **fields}.items()}, prefix="p")
+
+    def test_untouched_row_is_unchanged(self):
+        self.assertFalse(self.form().has_changed())
+
+    def test_cleared_order_alone_is_unchanged(self):
+        self.assertFalse(self.form(order="").has_changed())
+
+    def test_nonzero_order_is_changed(self):
+        self.assertTrue(self.form(order="3").has_changed())
+
+    def test_typed_name_is_changed_even_with_cleared_order(self):
+        self.assertTrue(self.form(first_name="علی", order="").has_changed())
+
+    def test_other_role_is_changed(self):
+        self.assertTrue(self.form(role="host", order="").has_changed())
+
 
 class AuthorAndTagTests(BaseTestCase):
     def test_non_admin_can_type_author_and_new_tags(self):

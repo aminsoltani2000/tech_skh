@@ -57,6 +57,19 @@ class ParticipantForm(forms.ModelForm):
     def clean_order(self):
         return self.cleaned_data.get("order") or 0
 
+    def has_changed(self):
+        """
+        ردیفِ تازه‌ای که فقط کادر «ترتیب» آن پاک شده (خالی)، «ردیف خالی» است و نادیده گرفته می‌شود
+        (وگرنه پاک‌کردنِ عدد ۰ در یک ردیف اضافی خطای ۴۰۰ می‌داد). اگر عددِ غیرصفر تایپ شده باشد یا ردیف قبلاً
+        ذخیره شده باشد، تغییر واقعی است.
+        """
+        if self.instance.pk:
+            return super().has_changed()
+        changed = set(self.changed_data)
+        if not str(self.data.get(self.add_prefix("order"), "")).strip():
+            changed.discard("order")
+        return bool(changed)
+
     def clean(self):
         cleaned = super().clean()
         first, last = clean_name(cleaned.get("first_name")), clean_name(cleaned.get("last_name"))
